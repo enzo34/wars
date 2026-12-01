@@ -201,9 +201,9 @@
   <canvas id="c"></canvas>
   <canvas id="mini" class="glass"></canvas>
     <div id="bossbar" class="glass" style="display:none"><b id="bossName"></b><div class="bb"><i id="bossHp"></i></div></div>
-    <div id="rival" class="glass"><div class="rv"><span id="rvP">Toi 1/8</span><div class="rb"><i id="rbP"></i></div></div><div class="rv"><span id="rvE">Ennemi 1/8</span><div class="rb e"><i id="rbE"></i></div></div></div>
+    <div id="rival" class="glass"><div class="rv"><span id="rvP">Toi 1/9</span><div class="rb"><i id="rbP"></i></div></div><div class="rv"><span id="rvE">Ennemi 1/9</span><div class="rb e"><i id="rbE"></i></div></div></div>
   <div id="top">
-    <div class="pill glass" id="era"><small>1/8</small>Préhistoire</div>
+    <div class="pill glass" id="era"><small>1/9</small>Préhistoire</div>
     <div class="pill glass" id="clock">🌙 21:00</div>
     <div class="pill glass" id="modeInfo" style="display:none"></div>
     <div class="pill glass"><span class="coin"></span><span id="gold">0</span></div>
@@ -258,7 +258,10 @@ const ERAS = [
    units:["Soldat","Mitrailleur","Jeep armée","Char lourd"], turrets:["Mitrailleuse lourde","Canon antichar","Lance-roquettes","Canon de DCA"], special:"Raid de bombardiers", ico:"✈"},
   {name:"Ère moderne", sky:["#2563a8","#d8eaf8"], sun:"#ffffff", far:"#a7b7ca", mid:"#bdb08e", near:"#9a8e70", ground:["#8a7f69","#4f4739"], grass:"#a39878", cloth:"#8a7d5c", pants:"#6b6248", skin:"#e0ac69",
    units:["Commando","Tireur d'élite","Blindé léger","Char de combat"], turrets:["Mitrailleuse rotative","Lance-grenades","Lance-missiles","Canon laser"], special:"Frappe de missiles", ico:"🚀"},
+  {name:"Futur", sky:["#0f172a","#a5b4fc"], sun:"#e0e7ff", far:"#64748b", mid:"#475569", near:"#334155", ground:["#3f3f52","#1e1e2a"], grass:"#5b5b7a", cloth:"#cbd5e1", pants:"#475569", skin:"#e0ac69",
+   units:["Exo-soldat","Tireur plasma","Moto antigrav","Méca de combat"], turrets:["Tourelle plasma","Canon à rail","Drone sentinelle","Canon à ions"], special:"Frappe orbitale", ico:"🛰"},
 ];
+const LAST_ERA = ERAS.length - 1, N_ERAS = ERAS.length;
 // Ambiance lovecraftienne : chaque époque se déroule sous un ciel nocturne étrange
 const ELD = [
   {sky:["#120c24","#6b3a52"], moon:"#ffd9a8", fog:"#a07090", far:"#4a2c4a", mid:"#3a2438", near:"#2e1d2c", ground:["#3d2a22","#1a110d"], grass:"#5a4a2a", shade:"#1a0f24"},
@@ -269,11 +272,12 @@ const ELD = [
   {sky:["#14140f","#4f5230"], moon:"#d4ff9a", fog:"#8a9a5a", far:"#3a3a2c", mid:"#33291f", near:"#281f18", ground:["#33281e","#120d09"], grass:"#4a3f2c", shade:"#12140a"},
   {sky:["#0c1418","#3a4a40"], moon:"#c8ffd8", fog:"#6a8a78", far:"#2c3a36", mid:"#2c3424", near:"#22281c", ground:["#2e3420","#10120a"], grass:"#46522e", shade:"#081210"},
   {sky:["#05081a","#2e1d52"], moon:"#b8f0ff", fog:"#7a5aaa", far:"#2a2050", mid:"#2a2638", near:"#201c2a", ground:["#2e2a30","#0e0c10"], grass:"#3c3848", shade:"#0a0618"},
+  {sky:["#030712","#1e1b4b"], moon:"#c4b5fd", fog:"#6d5bd0", far:"#1e1b3a", mid:"#1a1830", near:"#141226", ground:["#22202e","#0b0a10"], grass:"#3a3654", shade:"#070514"},
 ];
 ERAS.forEach((e,i)=>Object.assign(e, ELD[i]));
 const STARS = Array.from({length:110}, (_,i)=>({x:Math.sin(i*91.7)*0.5+0.5, y:hash0(i*3.1), r:hash0(i*7.3)<0.15?2:1.2, b:0.4+hash0(i*5.9)*0.6, f:1+hash0(i)*3, p:i}));
 function hash0(i){ const s = Math.sin(i*127.1+311.7)*43758.5453; return s - Math.floor(s); }
-const XP_REQ = [1000, 3000, 7000, 15000, 32000, 68000, 140000];
+const XP_REQ = [1000, 3000, 7000, 15000, 32000, 68000, 140000, 290000];
 const SLOT_COST = [0, 800, 2500, 7000];
 const SPECIAL_CD = 45;
 const statMul = e => Math.pow(1.8, e);
@@ -281,16 +285,16 @@ const costMul = e => Math.pow(1.75, e);
 
 // Faction des Créatures (mêmes règles, autre bestiaire)
 const CRE = {
-  skin:["#9aa088","#5f8a7e","#8a8566","#7e4646","#5e4a7a","#4e4034","#30504c","#2c2646"],
-  glow:["#e6f5b0","#b6e35a","#84cc16","#facc15","#fb923c","#ef4444","#c084fc","#22d3ee"],
+  skin:["#9aa088","#5f8a7e","#8a8566","#7e4646","#5e4a7a","#4e4034","#30504c","#2c2646","#1a2440"],
+  glow:["#e6f5b0","#b6e35a","#84cc16","#facc15","#fb923c","#ef4444","#c084fc","#22d3ee","#a5f3fc"],
   units:[
-    ["Rampant des grèves","Profond","Profond cuirassé","Hybride des récifs","Écorcheur des brumes","Égorgeur du gouffre","Profond d'élite","Avatar abyssal"],
-    ["Œil larvaire","Œil rôdeur","Œil ancien","Œil des cryptes","Œil de brume","Œil du gouffre","Œil stellaire","Œil omniscient"],
-    ["Molosse des grottes","Molosse des marais","Horreur rampante","Chimère des angles","Traqueur de brume","Molosse du gouffre","Masse informe","Shoggoth ancien"],
-    ["Larve colossale","Kraken des marais","Béhémoth corallien","Colosse des abysses","Rejeton des brumes","Rejeton du gouffre","Rejeton stellaire","Grand Ancien"]],
+    ["Rampant des grèves","Profond","Profond cuirassé","Hybride des récifs","Écorcheur des brumes","Égorgeur du gouffre","Profond d'élite","Avatar abyssal","Profond astral"],
+    ["Œil larvaire","Œil rôdeur","Œil ancien","Œil des cryptes","Œil de brume","Œil du gouffre","Œil stellaire","Œil omniscient","Œil du Vide"],
+    ["Molosse des grottes","Molosse des marais","Horreur rampante","Chimère des angles","Traqueur de brume","Molosse du gouffre","Masse informe","Shoggoth ancien","Horreur du Vide"],
+    ["Larve colossale","Kraken des marais","Béhémoth corallien","Colosse des abysses","Rejeton des brumes","Rejeton du gouffre","Rejeton stellaire","Grand Ancien","Dévoreur d'étoiles"]],
   turrets:["Polype cracheur","Œil veilleur","Sac de bile","Tentacule de siège"],
-  suffix:["primordial","des marais","des cryptes","des abysses","des brumes","du gouffre","stellaire","des Anciens"],
-  special:["Pluie d'abîme","Marée noire","Nuée d'yeux","Chant des abysses","Brume dévorante","Rêve du Dormeur","Faille stellaire","Éveil des Anciens"],
+  suffix:["primordial","des marais","des cryptes","des abysses","des brumes","du gouffre","stellaire","des Anciens","du Vide"],
+  special:["Pluie d'abîme","Marée noire","Nuée d'yeux","Chant des abysses","Brume dévorante","Rêve du Dormeur","Faille stellaire","Éveil des Anciens","Effondrement stellaire"],
 };
 const ORG = new Set(["foot","flame","mount","beast","deep","eye","hound","shoggoth","spawn","ghoul","vamp","bat","gargoyle","wolf","shaman","werewolf","alpha"]);
 const CREATURE_V = new Set(["deep","eye","hound","shoggoth","spawn"]);
@@ -300,21 +304,21 @@ const FAC = {
   h:{name:"Humains", team:"#3b82f6", light:"#93c5fd", desc:"De la massue au char de combat", icon:[2,2], ico:null},
   c:{name:"Créatures", team:"#a855f7", light:"#d8b4fe", desc:"Ce qui rampe sous le monde", icon:[6,3], ico:"🐙"},
   v:{name:"Vampires", team:"#e11d48", light:"#fda4af", desc:"La noblesse de la nuit", icon:[4,1], ico:"🦇",
-     glow:["#fca5a5","#f87171","#ef4444","#ef4444","#f43f5e","#e11d48","#ff3366","#ff1f4b"],
-     units:[["Goule primitive","Goule des nécropoles","Serf goule","Goule des charniers","Goule des catacombes","Goule des tranchées","Goule d'assaut","Goule alpha"],
-            ["Buveur de sang","Prêtre écarlate","Moine vampire","Courtisan vampire","Comte vampire","Officier vampire","Baron noir","Seigneur de la nuit"],
-            ["Chauve-souris géante","Chiroptère","Chauve-souris de guerre","Nuée ailée","Chauve-souris cuirassée","Chiroptère de proie","Chiroptère bicéphale","Chiroptère titan"],
-            ["Gargouille brute","Gargouille de pierre","Gargouille sculptée","Gardien de marbre","Gargouille d'obsidienne","Gargouille de fer","Gargouille infernale","Gargouille en fusion"]],
-     turrets:["Brasero sanglant","Arbalète d'os","Orbe de sang","Gueule de gargouille"], suffix:["primitif","antique","gothique","baroque","impérial","de guerre","de l'ombre","éternel"],
-     special:["Nuée de chauves-souris","Pluie de sang","Nuit rouge","Danse macabre","Bal des ombres","Éclipse sanglante","Lune de sang","Crépuscule éternel"]},
+     glow:["#fca5a5","#f87171","#ef4444","#ef4444","#f43f5e","#e11d48","#ff3366","#ff1f4b","#ff2a6d"],
+     units:[["Goule primitive","Goule des nécropoles","Serf goule","Goule des charniers","Goule des catacombes","Goule des tranchées","Goule d'assaut","Goule alpha","Goule cybernétique"],
+            ["Buveur de sang","Prêtre écarlate","Moine vampire","Courtisan vampire","Comte vampire","Officier vampire","Baron noir","Seigneur de la nuit","Seigneur du néon"],
+            ["Chauve-souris géante","Chiroptère","Chauve-souris de guerre","Nuée ailée","Chauve-souris cuirassée","Chiroptère de proie","Chiroptère bicéphale","Chiroptère titan","Chiroptère de chrome"],
+            ["Gargouille brute","Gargouille de pierre","Gargouille sculptée","Gardien de marbre","Gargouille d'obsidienne","Gargouille de fer","Gargouille infernale","Gargouille en fusion","Gargouille de plasma"]],
+     turrets:["Brasero sanglant","Arbalète d'os","Orbe de sang","Gueule de gargouille"], suffix:["primitif","antique","gothique","baroque","impérial","de guerre","de l'ombre","éternel","cybernétique"],
+     special:["Nuée de chauves-souris","Pluie de sang","Nuit rouge","Danse macabre","Bal des ombres","Éclipse sanglante","Lune de sang","Crépuscule éternel","Éclipse de néon"]},
   w:{name:"Loups-garous", team:"#d97706", light:"#fcd34d", desc:"La meute sous la lune", icon:[3,2], ico:"🐺",
-     glow:["#fef3c7","#fde68a","#fcd34d","#fbbf24","#f59e0b","#fb923c","#f97316","#facc15"],
-     units:[["Loup gris","Loup des steppes","Loup de guerre","Loup cuirassé","Loup sanguinaire","Loup des tranchées","Loup d'acier","Loup-fantôme"],
-            ["Chaman","Hurleur","Prophète lunaire","Sorcier des bois","Chasseur maudit","Éclaireur lycan","Tireur lycan","Oracle de la lune"],
-            ["Lycan","Loup-garou","Berserker lycan","Loup-garou des bois","Loup-garou enragé","Loup-garou de guerre","Bête enchaînée","Loup-garou primordial"],
-            ["Alpha","Grand Alpha","Roi des loups","Ancien de la meute","Wendigo","Wendigo des glaces","Dévoreur de lune","Père de la meute"]],
-     turrets:["Totem hurleur","Lance-épieux","Catapulte à crânes","Arbre-sentinelle"], suffix:["primitif","des steppes","des forêts","des montagnes","de la lune","des tranchées","d'acier","ancestral"],
-     special:["Chasse sauvage","Hurlement","Griffes lunaires","La Meute","Nuit du chasseur","Pleine lune","Ruée sauvage","Éclipse lunaire"]},
+     glow:["#fef3c7","#fde68a","#fcd34d","#fbbf24","#f59e0b","#fb923c","#f97316","#facc15","#7dd3fc"],
+     units:[["Loup gris","Loup des steppes","Loup de guerre","Loup cuirassé","Loup sanguinaire","Loup des tranchées","Loup d'acier","Loup-fantôme","Loup cybernétique"],
+            ["Chaman","Hurleur","Prophète lunaire","Sorcier des bois","Chasseur maudit","Éclaireur lycan","Tireur lycan","Oracle de la lune","Oracle des étoiles"],
+            ["Lycan","Loup-garou","Berserker lycan","Loup-garou des bois","Loup-garou enragé","Loup-garou de guerre","Bête enchaînée","Loup-garou primordial","Loup-garou bionique"],
+            ["Alpha","Grand Alpha","Roi des loups","Ancien de la meute","Wendigo","Wendigo des glaces","Dévoreur de lune","Père de la meute","Alpha stellaire"]],
+     turrets:["Totem hurleur","Lance-épieux","Catapulte à crânes","Arbre-sentinelle"], suffix:["primitif","des steppes","des forêts","des montagnes","de la lune","des tranchées","d'acier","ancestral","stellaire"],
+     special:["Chasse sauvage","Hurlement","Griffes lunaires","La Meute","Nuit du chasseur","Pleine lune","Ruée sauvage","Éclipse lunaire","Hurlement cosmique"]},
 };
 const facSize = (fac, era) => fac==="c" ? crSize(era) : fac==="v" || fac==="w" ? 0.9 + era*0.055 : 1;
 const glowOf = (fac, era) => fac==="c" ? CRE.glow[era] : FAC[fac].glow ? FAC[fac].glow[era] : "#fde68a";
@@ -370,7 +374,7 @@ function turretDef(era,k,fac="h"){
     {dmg:45, cd:1.5, range:450, splash:25, cost:1000},
   ][k];
   const g = statMul(era), c = costMul(era);
-  const proj = k===0 ? (era<3?"stone":"bullet") : k===1 ? (era<3?"arrow":"bullet") : k===2 ? (era<3?"rock":era===7?"missile":"shell") : (era===7?"laser":era<3?"fire":"shell");
+  const proj = k===0 ? (era<3?"stone":"bullet") : k===1 ? (era<3?"arrow":"bullet") : k===2 ? (era<3?"rock":era>=7?"missile":"shell") : (era>=7?"laser":era<3?"fire":"shell");
   const cproj = ["acid","beam","bile",era>=5?"beam":"bile"][k];
   const vproj = ["blood","bolt","bloodball","bloodball"][k], wproj = ["howl","spear","boulder","howl"][k];
   return {dmg:Math.round(B.dmg*g), cd:B.cd, range:B.range, splash:B.splash, cost:Math.round(B.cost*c), proj: fac==="c" ? cproj : fac==="v" ? vproj : fac==="w" ? wproj : proj, era, k, fac,
@@ -426,13 +430,13 @@ let G = null;
 // ---------- boss : un par époque et par camp ----------
 const BOSS = {
   v: [ {k:3, name:"Le Premier Sang", sc:1.25}, {k:1, name:"La Grande Prêtresse écarlate", sc:2.3}, {k:2, name:"La Reine des Nuées", sc:1.8}, {k:1, name:"La Comtesse de Sang", sc:2.3},
-       {k:1, name:"Le Comte Noir", sc:2.3}, {k:3, name:"La Gargouille d'Airain", sc:1.25}, {k:2, name:"Le Roi Chiroptère", sc:1.8}, {k:1, name:"Le Prince des Ténèbres", sc:2.3} ],
+       {k:1, name:"Le Comte Noir", sc:2.3}, {k:3, name:"La Gargouille d'Airain", sc:1.25}, {k:2, name:"Le Roi Chiroptère", sc:1.8}, {k:1, name:"Le Prince des Ténèbres", sc:2.3}, {k:1, name:"L'Impératrice du Néon", sc:2.3} ],
   w: [ {k:3, name:"Le Grand Loup Gris", sc:1.25}, {k:2, name:"Lycaon le Maudit", sc:1.8}, {k:2, name:"Le Berserker de la Lune", sc:1.8}, {k:3, name:"Le Roi de la Forêt Noire", sc:1.25},
-       {k:0, name:"La Bête du Gévaudan", sc:2.4}, {k:3, name:"Le Wendigo Affamé", sc:1.2}, {k:2, name:"Le Loup d'Acier", sc:1.8}, {k:3, name:"Le Dévoreur de Lune", sc:1.15} ],
+       {k:0, name:"La Bête du Gévaudan", sc:2.4}, {k:3, name:"Le Wendigo Affamé", sc:1.2}, {k:2, name:"Le Loup d'Acier", sc:1.8}, {k:3, name:"Le Dévoreur de Lune", sc:1.15}, {k:3, name:"Fenrir, l'Avaleur d'Astres", sc:1.15} ],
   h: [ {k:3, name:"Grokh, le Mammouth-Roi", sc:1.55}, {k:3, name:"Le Polémarque d'Airain", sc:1.5}, {k:0, name:"Le Chevalier Noir", sc:2.3}, {k:2, name:"Le Grand Cuirassier", sc:1.9},
-       {k:2, name:"Le Maréchal de Fer", sc:1.9}, {k:3, name:"Le Béhémoth des Tranchées", sc:1.55}, {k:3, name:"Le Char Spectral", sc:1.5}, {k:3, name:"Le Titan d'Acier", sc:1.55} ],
+       {k:2, name:"Le Maréchal de Fer", sc:1.9}, {k:3, name:"Le Béhémoth des Tranchées", sc:1.55}, {k:3, name:"Le Char Spectral", sc:1.5}, {k:3, name:"Le Titan d'Acier", sc:1.55}, {k:3, name:"Le Colosse Orbital", sc:1.5} ],
   c: [ {k:3, name:"La Mère Larve", sc:1.22}, {k:3, name:"Le Kraken des Marais", sc:1.22}, {k:2, name:"La Bête des Cryptes", sc:1.9}, {k:3, name:"Le Colosse Abyssal", sc:1.2},
-       {k:0, name:"Le Prince des Profonds", sc:2.4}, {k:1, name:"L'Œil du Gouffre", sc:2.4}, {k:2, name:"Le Shoggoth Primordial", sc:1.6}, {k:3, name:"Le Grand Ancien", sc:1.15} ],
+       {k:0, name:"Le Prince des Profonds", sc:2.4}, {k:1, name:"L'Œil du Gouffre", sc:2.4}, {k:2, name:"Le Shoggoth Primordial", sc:1.6}, {k:3, name:"Le Grand Ancien", sc:1.15}, {k:3, name:"Le Dieu Aveugle du Vide", sc:1.15} ],
 };
 function bossDef(era, fac){
   const key = "B"+fac+era; if(CACHE[key]) return CACHE[key];
@@ -463,6 +467,7 @@ const MISSIONS = [
   {t:"Les Tranchées Rouges", d:"La boue, le gaz, la peur. Avance mètre par mètre."},
   {t:"Le Ciel en Feu", d:"Les bombardiers obscurcissent la lune. Rase leur bunker."},
   {t:"Le Dernier Front", d:"Ce qui dort entre les étoiles s'éveille. Tiens bon et frappe."},
+  {t:"Au-delà des Étoiles", d:"La guerre a quitté la Terre. Prends la citadelle orbitale ennemie."},
 ];
 // ---------- survie : sanctuaire de reliques (progression permanente, uniquement en Survie) ----------
 const UPG = [
@@ -500,7 +505,7 @@ function newGame(diff, demo=false, fac="h", opts={}){
     G.waveGap = C.pace; G.waveT = Math.min(15, C.pace); G.waveMul = SURV_DIFF[C.diff].mul; G.relicMul = SURV_DIFF[C.diff].relic; G.p.gold += C.gold;
     G.speed = C.speed; }
   if(M==="siege"){ G.p.slots = 4; G.p.maxHp = Math.round(G.p.maxHp*1.6); G.p.hp = G.p.maxHp; G.p.hpMul = 1.6; G.p.gold = 400; }
-  if(M==="campaign"){ if(!(G.mission>=0 && G.mission<8)) G.mission = 0; const i = G.mission; G.noEvolve = true;
+  if(M==="campaign"){ if(!(G.mission>=0 && G.mission<MISSIONS.length)) G.mission = 0; const i = G.mission; G.noEvolve = true;
     for(const sd of [G.p, G.e]){ sd.era = i; sd.maxHp = baseMaxHp(i); sd.hp = sd.maxHp; sd.gold = Math.round(260*costMul(i)); sd.xp = i ? XP_REQ[i-1] : 0; }
     G.e.turrets[0] = {def:TD(i,0,G.e.fac), cdT:0, ang:0, recoil:0}; }
   if(M!=="survival" && !demo && loadJSON("fdt_autospec", false)) G.p.assist = {special:true};
@@ -539,7 +544,7 @@ function queueUnit(s,k){
   const d = UD(s.era,k,s.fac); s.gold -= d.cost; s.queue.push(d);
   if(s===G.p) sfx("click"); return true;
 }
-function canEvolve(s){ return !G.noEvolve && s.era<7 && s.xp>=XP_REQ[s.era]; }
+function canEvolve(s){ return !G.noEvolve && s.era<LAST_ERA && s.xp>=XP_REQ[s.era]; }
 function evolve(s){
   if(!canEvolve(s)) return;
   const r = s.hp/s.maxHp; s.era++; s.maxHp = Math.round(baseMaxHp(s.era)*(s.hpMul||1));
@@ -837,7 +842,7 @@ function ai(s){
   const ownStr = s.units.reduce((a,u)=>a + val(u), 0) + s.queue.reduce((a,d)=>a + d.cost*0.8, 0);
   const ratio = (enemyStr + 1) / (ownStr + 1);
   const danger = o.units.some(u => Math.abs(u.x - s.front) < 450);
-  const nearEvo = s.era < 7 && s.xp >= XP_REQ[s.era]*0.85;
+  const nearEvo = s.era < LAST_ERA && s.xp >= XP_REQ[s.era]*0.85;
   // composition adverse → contre
   const nR = o.units.filter(u=>u.def.range>10).length, nH = o.units.filter(u=>u.def.k>=2).length, nT = Math.max(1, o.units.length);
   const skill = {facile:0.55, normal:0.8, difficile:1}[s===G.e ? G.diffKey : "normal"] ?? 0.8;
@@ -1410,7 +1415,7 @@ function drawBase(s){
   drawBaseTurrets(s);
 }
 function drawBaseBody(s){
-  const e = s.era;
+  const e = baseImg(s) ? s.era : Math.min(7, s.era);
   ctx.save(); ctx.translate(s.id===0 ? 0 : W, 0); if(s.id===1) ctx.scale(-1,1);
   ctx.strokeStyle = OL; ctx.lineWidth = 1.5; ctx.lineJoin = "round";
   ctx.fillStyle="rgba(0,0,0,.25)"; ell(110,GY+3,100,8); ctx.fill();
@@ -1512,6 +1517,7 @@ function drawTurretBody(d, team, ang, recoil=0){
     ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(0, 6, ti.w*sc*0.42, 3, 0, 0, Math.PI*2); ctx.fill();
     ctx.save(); ctx.translate(-recoil*3, 6); ctx.rotate(a); ctx.drawImage(ti.img, -ti.w*sc/2, -ti.h*sc, ti.w*sc, ti.h*sc); ctx.restore();
     ctx.fillStyle = team; ctx.globalAlpha = 0.85; ctx.fillRect(-12, 6, 24, 2.5); ctx.globalAlpha = 1; return; }
+  if(d.era > 7) d = Object.assign({}, d, {era:7});
   if(d.fac==="c") return drawCreatureTurret(d, team, ang, recoil);
   if(d.fac==="v") return drawVampTurret(d, team, ang, recoil);
   if(d.fac==="w") return drawWolfTurret(d, team, ang, recoil);
@@ -1665,7 +1671,9 @@ function drawUnit(u, s){
   }
 }
 let ATKP = 0, MOVING = true;
+const VIS7 = {};   // une unité du Futur sans illustration est dessinée avec le modèle de l'ère moderne
 function drawUnitBody(d, team, walk, atk01, hit, moving, lvl=0){
+  if(d.era > 7 && !rigOf(d)) d = VIS7[d.fac+d.k+(d.boss?"b":"")] || (VIS7[d.fac+d.k+(d.boss?"b":"")] = Object.assign({}, d, {era:7}));
   const E=ERAS[d.era], v=d.visual;
   const sw = moving===false ? 0 : Math.sin(walk*9), atk = atk01>0 ? Math.sin((atk01/0.25)*Math.PI) : 0;
   ATKP = atk01>0 ? 1 - atk01/0.25 : 0; MOVING = moving!==false;
@@ -3323,10 +3331,10 @@ function setText(id, t){ if(DOMC[id]!==t){ DOMC[id] = t; $(id).textContent = t; 
 function refreshHud(){
   const p = G.p;
   $("gold").textContent = fmtN(p.gold);
-  $("xp").textContent = fmtN(p.xp) + (p.era<7 ? " / "+fmtN(XP_REQ[p.era]) : "");
+  $("xp").textContent = fmtN(p.xp) + (p.era<LAST_ERA ? " / "+fmtN(XP_REQ[p.era]) : "");
   const lo = p.era? XP_REQ[p.era-1] : 0, hi = XP_REQ[p.era] ?? lo;
-  $("xpBar").firstElementChild.style.width = p.era<7 ? Math.max(0,Math.min(100,(p.xp-lo)/(hi-lo)*100))+"%" : "100%";
-  $("era").innerHTML = `<small>${p.era+1}/8</small>${ERAS[p.era].name}`;
+  $("xpBar").firstElementChild.style.width = p.era<LAST_ERA ? Math.max(0,Math.min(100,(p.xp-lo)/(hi-lo)*100))+"%" : "100%";
+  $("era").innerHTML = `<small>${p.era+1}/${N_ERAS}</small>${ERAS[p.era].name}`;
   { const D = dayInfo(), hh = Math.floor(D.m/60), mm = Math.floor(D.m%60); $("clock").textContent = (D.L>0.5 ? "☀ " : D.dusk>0.3 ? "🌅 " : "🌙 ") + String(hh).padStart(2,"0")+":"+String(mm).padStart(2,"0"); }
   $("evolve").classList.toggle("show", canEvolve(p));
   const sp = $("special"); sp.style.setProperty("--p", (100 - p.specialCd/SPECIAL_CD*100)+"%"); sp.classList.toggle("ready", p.specialCd<=0);
@@ -3359,8 +3367,8 @@ function refreshHud(){
   // XP comparée
   for(const [sd, id] of [[G.p,"P"],[G.e,"E"]]){
     const lo2 = sd.era ? XP_REQ[sd.era-1] : 0, hi2 = XP_REQ[sd.era] ?? lo2;
-    setHTML("rv"+id, (id==="P"?"Toi ":"Ennemi ")+(sd.era+1)+"/8 ★"+fmtN(sd.xp) + (id==="E" ? ` <b style="color:var(--gold)">● ${fmtN(sd.gold)}</b>` : ""));
-    $("rb"+id).style.width = sd.era<7 ? Math.max(0,Math.min(100,(sd.xp-lo2)/(hi2-lo2)*100)).toFixed(1)+"%" : "100%";
+    setHTML("rv"+id, (id==="P"?"Toi ":"Ennemi ")+(sd.era+1)+"/"+N_ERAS+" ★"+fmtN(sd.xp) + (id==="E" ? ` <b style="color:var(--gold)">● ${fmtN(sd.gold)}</b>` : ""));
+    $("rb"+id).style.width = sd.era<LAST_ERA ? Math.max(0,Math.min(100,(sd.xp-lo2)/(hi2-lo2)*100)).toFixed(1)+"%" : "100%";
   }
 }
 
@@ -3451,8 +3459,8 @@ const TRAITS = {
   w:["Meute rapide et féroce","Wendigos aux âges tardifs","La Bête du Gévaudan, le Dévoreur…"],
 };
 const MODES = {
-  conquest:{e:"⚔", name:"Conquête", desc:"Détruis la base adverse en traversant les 8 époques. Pas de boss : une guerre pure, époque après époque."},
-  campaign:{e:"📜", name:"Campagne", desc:"8 missions, une par époque, gardées par un boss. Jusqu'à 3 étoiles chacune."},
+  conquest:{e:"⚔", name:"Conquête", desc:"Détruis la base adverse en traversant les 9 époques. Pas de boss : une guerre pure, époque après époque."},
+  campaign:{e:"📜", name:"Campagne", desc:"9 missions, une par époque, gardées par un boss. Jusqu'à 3 étoiles chacune."},
   survival:{e:"🌀", name:"Survie", desc:"Des vagues sans fin et un boss toutes les 5 vagues. Les reliques débloquent des bonus."},
   siege:{e:"🏰", name:"Siège", desc:"Ta forteresse renforcée doit tenir 15 minutes face à un ennemi sans limite."},
   daily:{e:"🎲", name:"Défi du jour", desc:""},
@@ -3480,7 +3488,7 @@ function animPreview(canvas, d, team){
 }
 function recordFor(mode){
   if(mode==="conquest"){ const b = loadJSON("fdt_best", null); return b ? `★ Victoire ${DIFF[b.d].label} en ${fmtTime(b.t)}` : "Aucune victoire"; }
-  if(mode==="campaign"){ const st = loadJSON("fdt_camp_"+pickFac, []); const n = st.reduce((a,v)=>a+(v||0),0); return `★ ${n} / 24 étoiles`; }
+  if(mode==="campaign"){ const st = loadJSON("fdt_camp_"+pickFac, []); const n = st.reduce((a,v)=>a+(v||0),0); return `★ ${n} / ${MISSIONS.length*3} étoiles`; }
   if(mode==="survival"){ return `Record : vague ${loadJSON("fdt_surv",0)} · ◆ ${relics()}`; }
   if(mode==="siege"){ return "Tenir 15:00"; }
   if(mode==="daily"){ const b = loadJSON("fdt_daily_"+Math.floor(Date.now()/86400000), 0); return b ? "★ Aujourd'hui : "+fmtTime(b) : "Pas encore relevé"; }
@@ -3532,7 +3540,7 @@ function menuSetup(mode){
 function menuCampaign(){
   const st = loadJSON("fdt_camp_"+pickFac, []);
   let h = "";
-  for(let i=0;i<8;i++){ const open = i===0 || (st[i-1]||0) > 0, n = st[i]||0;
+  for(let i=0;i<MISSIONS.length;i++){ const open = i===0 || (st[i-1]||0) > 0, n = st[i]||0;
     h += `<button class="mis" ${open?"":"disabled"} onclick="go('normal',{mode:'campaign',mission:${i}})"><b>${i+1}. ${MISSIONS[i].t}</b><span>${ERAS[i].name}</span><br><span class="st">${"★".repeat(n)}${"☆".repeat(3-n)}</span></button>`; }
   showOverlay(`<div class="shead"><button class="back" onclick="menuModes()">←</button><h2>📜 Campagne</h2><span class="info" style="text-align:right">${recordFor("campaign")}</span></div>
   <div class="setup">${raceCards()}<div class="mlist" style="margin-top:0">${h}</div>
