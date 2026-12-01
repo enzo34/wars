@@ -1510,7 +1510,7 @@ function loadSet(D, OUT, after){ D = D || {}; for(const k in D){ const im = new 
 loadSet(window.BASEDATA, BASEIMG, () => { for(const s of (window.__G ? [__G.p, __G.e] : [])) if(s && s.__bc) s.__bc.t = -1; });
 loadSet(window.PROPDATA, PROPIMG);
 function baseImg(s){ return BASEIMG[s.fac==="h" || !s.fac ? "h"+s.era : s.fac+(s.era<4?0:1)]; }
-function turImg(d){ const f = d.fac || "h"; return TURIMG[f==="h" ? "h"+d.era+"_"+d.k : f+(d.era<4?0:1)+"_"+d.k]; }
+function turImg(d){ const f = d.fac || "h"; if(f!=="h") return TURIMG[f+(d.era<4?0:1)+"_"+d.k]; for(let e=d.era; e>=Math.max(0,d.era-1); e--){ const t = TURIMG["h"+e+"_"+d.k]; if(t) return t; } }
 function drawTurretBody(d, team, ang, recoil=0){
   const ti = turImg(d);
   if(ti){ const sc = Math.min(46/ti.h, 64/ti.w) * (1 + d.k*0.05), a = Math.max(-0.7, Math.min(0.9, ang))*0.2;
