@@ -402,6 +402,71 @@ function audio(){
   if(SFX.ac.state==="suspended") SFX.ac.resume();
   return SFX.ac;
 }
+// ---------- musique générative : époque, race et intensité du combat ----------
+const MUSIC = {on:true, gain:null, nextT:0, step:0, timer:null, bar:0};
+try{ MUSIC.on = localStorage.getItem("fdt_music")!=="0"; }catch(e){}
+const MODES_SC = {h:[0,2,3,5,7,8,10], c:[0,1,3,5,6,8,10], v:[0,2,3,5,7,8,11], w:[0,2,3,5,7,9,10]};   // éolien, locrien, mineur harmonique, dorien
+const PROG = {h:[0,5,3,4], c:[0,1,0,6], v:[0,5,1,4], w:[0,6,5,3]};
+function startMusic(){
+  if(!MUSIC.on || MUSIC.timer) return; const a = audio(); if(!a) return;
+  MUSIC.gain = a.createGain(); MUSIC.gain.gain.value = 0;
+  const dl = a.createDelay(1), fb = a.createGain(), wet = a.createGain(); dl.delayTime.value = 0.33; fb.gain.value = 0.32; wet.gain.value = 0.28;
+  MUSIC.gain.connect(a.destination); MUSIC.gain.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(a.destination);
+  MUSIC.gain.gain.linearRampToValueAtTime(0.16, a.currentTime + 2.5);
+  MUSIC.nextT = a.currentTime + 0.1; MUSIC.step = 0;
+  MUSIC.timer = setInterval(musicTick, 90);
+}
+function stopMusic(){ if(MUSIC.timer){ clearInterval(MUSIC.timer); MUSIC.timer = null; } if(MUSIC.gain){ const g = MUSIC.gain, a = SFX.ac; g.gain.linearRampToValueAtTime(0, a.currentTime + 0.6); setTimeout(()=>g.disconnect(), 800); MUSIC.gain = null; } }
+function setMusic(on){ MUSIC.on = on; try{ localStorage.setItem("fdt_music", on?"1":"0"); }catch(e){} if(on) startMusic(); else stopMusic(); menuSettings(); }
+function musicTick(){
+  const a = SFX.ac; if(!a || !MUSIC.gain) return;
+  if(document.hidden){ MUSIC.nextT = a.currentTime + 0.1; return; }
+  const menu = !G || G.demo || G.paused || G.over, era = G ? G.p.era : 2, fac = G ? G.p.fac : "h";
+  const fight = menu ? 0 : Math.min(1, ([...G.p.units, ...G.e.units].length) / 14 + (G.p.hp < G.p.maxHp*0.5 ? 0.4 : 0));
+  const bpm = menu ? 62 : 78 + era*5 + fight*18, s16 = 60/bpm/4;
+  while(MUSIC.nextT < a.currentTime + 0.3){ musicStep(a, MUSIC.nextT, MUSIC.step, s16, era, fac, menu, fight); MUSIC.nextT += s16; MUSIC.step++; }
+}
+function mNote(a, t, f, dur, v, type="sine", cutoff=2400, att=0.01, glideTo=0){
+  const o = a.createOscillator(), g = a.createGain(), fl = a.createBiquadFilter(); o.type = type; o.frequency.setValueAtTime(f, t);
+  if(glideTo) o.frequency.exponentialRampToValueAtTime(glideTo, t + dur*0.9);
+  fl.type = "lowpass"; fl.frequency.value = cutoff; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + att); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(fl); fl.connect(g); g.connect(MUSIC.gain); o.start(t); o.stop(t + dur + 0.05);
+}
+function mHit(a, t, f, dur, v, kind){
+  if(kind==="kick"){ const o = a.createOscillator(), g = a.createGain(); o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f*0.4, t+dur); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t+dur); o.connect(g); g.connect(MUSIC.gain); o.start(t); o.stop(t+dur+0.05); return; }
+  const src = a.createBufferSource(); src.buffer = SFX.noise; const fl = a.createBiquadFilter(), g = a.createGain(); fl.type = kind==="hat" ? "highpass" : "bandpass"; fl.frequency.value = f; fl.Q.value = 0.9;
+  g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t+dur); src.connect(fl); fl.connect(g); g.connect(MUSIC.gain); src.start(t); src.stop(t+dur+0.05);
+}
+function musicStep(a, t, st, s16, era, fac, menu, fight){
+  const sc = MODES_SC[fac] || MODES_SC.h, prog = PROG[fac] || PROG.h, b = Math.floor(st/16) % 4, i = st % 16, root = 110 * Math.pow(2, ((fac==="c" ? -2 : fac==="v" ? 1 : fac==="w" ? -3 : 0))/12);
+  const deg = (d, oct=0) => root * Math.pow(2, (sc[((d % 7)+7)%7] + 12*(Math.floor(d/7) + oct))/12), ch = prog[b];
+  const bar = s16*16;
+  // nappe (accord de la mesure) : orgue pour les vampires, cordes graves sinon
+  if(i===0){ const ty = fac==="v" ? "square" : era>=7 ? "sawtooth" : "sawtooth", cut = fac==="v" ? 900 : 700 + era*60;
+    for(const d of [ch, ch+2, ch+4]){ mNote(a, t, deg(d), bar*1.05, menu ? 0.035 : 0.045, ty, cut, bar*0.3); mNote(a, t, deg(d)*1.006, bar*1.05, 0.02, ty, cut, bar*0.3); } }
+  // basse
+  const bp = era>=6 ? [0,3,6,8,11,14] : era>=4 ? [0,6,8,14] : [0,8];
+  if(!menu && bp.includes(i)) mNote(a, t, deg(ch,-1), s16*2.6, 0.11, era>=7 ? "sawtooth" : "triangle", era>=7 ? 700 : 420, 0.01);
+  // percussions selon l'époque
+  if(!menu){
+    if(era<=1){ if([0,3,6,10,12].includes(i)) mHit(a, t, i%6===0 ? 90 : 140, 0.25, 0.32, "kick"); }
+    else { if(i===0 || i===8 || (fight>0.5 && i===10)) mHit(a, t, 70, 0.32, 0.38, "kick");
+      if(era>=4 && (i===4 || i===12)) mHit(a, t, 1600, 0.16, 0.16, "snare");
+      if(era>=4 && fight>0.3 && i%2===1 && era<=6) mHit(a, t, 1800, 0.05, 0.05, "snare");   // roulement militaire
+      if(era>=7 && i%2===0) mHit(a, t, 7000, 0.04, 0.05, "hat"); }
+  }
+  // instrument mélodique de l'époque
+  const mel = [["sine",0.06,1.4],["triangle",0.05,0.5],["square",0.03,1.2],["square",0.035,0.25],["sawtooth",0.03,0.6],["triangle",0.045,0.9],["sawtooth",0.03,0.7],["square",0.03,0.2],["sawtooth",0.035,0.18]][Math.min(era,8)];
+  const every = era>=7 ? 2 : era===3 ? 2 : 4, prob = menu ? 0.35 : 0.55 + fight*0.3;
+  if(i % every === 0 && hash0(st*1.37 + era) < prob){
+    const d = ch + [0,2,4,7,4,2,1,3][Math.floor(hash0(st*2.11)*8)] + (era>=7 ? 7 : 0);
+    mNote(a, t, deg(d, 1), s16*every*mel[2]*2, mel[1], mel[0], 1800 + era*200, 0.005); }
+  // couleur de la race
+  if(i===0 && b===2 && hash0(st*0.71) < 0.6){
+    if(fac==="w") mNote(a, t, deg(ch+4,1), bar*0.9, 0.03, "sawtooth", 1400, 0.25, deg(ch+6,1));
+    if(fac==="c") mNote(a, t, deg(ch,-1), bar*1.2, 0.05, "sine", 600, 0.4, deg(ch-3,-1));
+  }
+}
 function sfx(type, vol=1){
   if(!SFX.on || (G && G.demo)) return;
   const now = performance.now(); if(SFX.last[type] && now-SFX.last[type] < 75) return; SFX.last[type] = now;
@@ -3463,7 +3528,7 @@ window.addEventListener("keydown", e=>{
   if(e.key==="Escape") togglePause();
 });
 window.addEventListener("keyup", e=>keys[e.key.toLowerCase()]=false);
-window.addEventListener("pointerdown", ()=>{ if(SFX.on) audio(); }, {once:false, passive:true});
+window.addEventListener("pointerdown", ()=>{ if(SFX.on || MUSIC.on) audio(); if(MUSIC.on) startMusic(); }, {once:false, passive:true});
 let drag = null;
 cv.addEventListener("pointerdown", e=>{ drag = {x:e.clientX, cam:G.cam, moved:false, vx:0, lx:e.clientX, lt:performance.now()}; G.camTarget=null; G.camVel=0; cv.setPointerCapture(e.pointerId); });
 cv.addEventListener("pointermove", e=>{ if(!drag) return; const dx=e.clientX-drag.x; if(Math.abs(dx)>6) drag.moved=true; G.cam = drag.cam - dx*PXR/scale;
@@ -3671,6 +3736,7 @@ function menuSettings(){
     <div><div class="lbl">Style graphique</div><div class="seg"><button class="${PIXEL?"on":""}" onclick="setPixel(true)">Pixel art gothique</button><button class="${!PIXEL?"on":""}" onclick="setPixel(false)">Lisse</button></div></div>
     <div><div class="lbl">Auto attaque spéciale (tous les modes · se lance dès qu'elle est prête)</div>${autoSpecRow(loadJSON("fdt_autospec", false))}</div>
     <div><div class="lbl">Événements du champ de bataille (lune, éclipse, orage, météores…)</div><div class="seg"><button class="${loadJSON("fdt_events",true)?"on":""}" onclick="saveJSON('fdt_events',true);menuSettings()">Activés</button><button class="${!loadJSON("fdt_events",true)?"on":""}" onclick="saveJSON('fdt_events',false);menuSettings()">Désactivés</button></div></div>
+    <div><div class="lbl">Musique</div><div class="seg"><button class="${MUSIC.on?"on":""}" onclick="setMusic(true)">Activée</button><button class="${!MUSIC.on?"on":""}" onclick="setMusic(false)">Coupée</button></div></div>
     <div><div class="lbl">Son</div><div class="seg"><button class="snd ${SFX.on?"on":""}" onclick="setSound(true)">Activé</button><button class="snd ${!SFX.on?"on":""}" onclick="setSound(false)">Coupé</button></div></div>
     <div><div class="lbl">Intro Rubyx Studio au démarrage</div><div class="seg"><button class="itr ${intro?"on":""}" onclick="saveJSON('fdt_intro',true);menuSettings()">Oui</button><button class="itr ${!intro?"on":""}" onclick="saveJSON('fdt_intro',false);menuSettings()">Non</button></div></div>
   </div>`, "full");
