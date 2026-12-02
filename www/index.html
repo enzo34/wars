@@ -106,6 +106,14 @@
   .mbtn .ic{font-size:18px;width:22px;text-align:center}
   .mbtn small{display:block;color:var(--mut);font-weight:500;font-size:11px}
   .mrow{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .mrow.m4{grid-template-columns:repeat(4,1fr);gap:6px} .mrow.m4 .mbtn{padding:8px 8px;gap:6px;font-size:12.5px}
+  .bera{display:flex;align-items:center;gap:8px;margin:8px 0 4px;font-family:Gothique,Georgia,serif;color:#d6c4a0;font-size:15px}
+  .bgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+  .bcard{display:flex;flex-direction:column;align-items:center;padding:4px;border-radius:4px;border:1px solid rgba(214,196,160,.22);background:linear-gradient(180deg,#201b17,#100d0b);font-size:10.5px;text-align:center;min-height:86px}
+  .bcard canvas{width:84px;height:63px} .bcard b{font-family:Gothique,Georgia,serif;font-weight:400;font-size:12px;line-height:1.1}
+  .bcard.unk{opacity:.45} .bcard.boss{border-color:#9e2f3c}
+  .bdet{display:grid;grid-template-columns:minmax(200px,1fr) 1.2fr;gap:14px;align-items:center;flex:1;min-height:0}
+  .bdet canvas{width:100%;max-height:62vh;aspect-ratio:4/3} .bdet p{color:#d9cdb3;font-size:13px;line-height:1.45}
   .showcase{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:6px;background:radial-gradient(ellipse at 50% 55%,rgba(222,211,186,.9),rgba(185,176,154,.75) 55%,rgba(0,0,0,0) 72%);min-height:0}
   .showcase h2{color:#141625!important;text-shadow:2px 2px 0 #b9b09a}
   .showcase .chip{background:#1c1f33;color:#ede3cc;border-color:#3e4466}
@@ -119,7 +127,8 @@
   .shead{display:flex;align-items:center;gap:12px;margin-bottom:clamp(6px,2vh,12px)}
   .shead h2{margin:0;font-family:Georgia,serif;font-size:clamp(18px,5vh,26px);letter-spacing:.06em}
   .back{width:40px;height:40px;border-radius:12px;border:1px solid #ffffff2a;background:#1e1614;font-size:18px;flex:none}
-  .mgrid{flex:1;display:grid;grid-template-columns:repeat(5,1fr);gap:10px;min-height:0}
+  .mgrid{flex:1;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;min-height:0}
+  .mgrid .mcard{padding:8px 10px;gap:3px} .mgrid .mcard .e{font-size:22px}
   .mcard{display:flex;flex-direction:column;gap:6px;padding:12px;border-radius:6px;border:2px solid #3e4466;background:#1c1f33;box-shadow:4px 4px 0 #0c0d18;text-align:left;position:relative;overflow:hidden}
   .mcard .e{font-size:clamp(22px,7vh,34px)} .mcard b{font-family:Georgia,serif;font-size:clamp(14px,4vh,18px)} .mcard p{margin:0;color:var(--mut);font-size:11.5px;font-weight:500;line-height:1.3;flex:1}
   .mcard .rec{font-size:11px;color:#fbbf24;font-weight:700}
@@ -553,7 +562,7 @@ const DIFF = {facile:{mul:0.75,think:1.4,label:"Facile"}, normal:{mul:1,think:1,
 function newSide(id, fac){
   return {id, dir:id===0?1:-1, front:id===0?PB:EB, gold:175, xp:0, era:0, hp:baseMaxHp(0), maxHp:baseMaxHp(0),
     queue:[], prodT:0, units:[], turrets:[null,null,null,null], slots:1, specialCd:12, auto:false, think:0,
-    fac, team:FAC[fac].team, teamLight:FAC[fac].light};
+    fac, team: id===0 && bannerCol() ? bannerCol() : FAC[fac].team, teamLight:FAC[fac].light};
 }
 function newGame(diff, demo=false, fac="h", opts={}){
   const oppFac = opts.opp && opts.opp!==fac ? opts.opp : (demo ? (fac==="h"?"c":"h") : (()=>{ const l = Object.keys(FAC).filter(f=>f!==fac); return l[(Math.random()*l.length)|0]; })());
@@ -562,9 +571,10 @@ function newGame(diff, demo=false, fac="h", opts={}){
        noEvolve:false, noTurrets:false, rewardMul:1, dmgMul:1, specMul:1, bossKills:0, wave:0, waveT:15, siegeDur:900, guardian:false};
   G.e.auto = true;
   const M = G.mode;
-  if(M==="daily"){ G.mod = dailyToday().id;
+  if(M==="daily" || M==="challenge"){ G.mod = M==="daily" ? dailyToday().id : opts.chal;
+    if(G.mod==="titans") for(const sd of [G.p, G.e]){ sd.era = 2; sd.maxHp = baseMaxHp(2); sd.hp = sd.maxHp; sd.gold = Math.round(260*costMul(2)); sd.xp = XP_REQ[1]; }
     if(G.mod==="noturret") G.noTurrets = true; if(G.mod==="frozen") G.noEvolve = true; if(G.mod==="poor") G.rewardMul = 0.5; if(G.mod==="fury"){ G.dmgMul = 1.5; G.specMul = 0.5; } }
-  if(M==="survival"){ G.e.auto = false; const U = upg();
+  if(M==="survival"){ G.e.auto = false; const U = upg(); G.survBest0 = loadJSON("fdt_surv", 0);
     G.p.goldMul = 1 + 0.1*(U.gold||0); G.p.xpMul = 1 + 0.08*(U.xp||0); G.p.specMul = 1 - 0.08*(U.spec||0);
     G.p.gold += 150*(U.start||0); G.p.maxHp = Math.round(G.p.maxHp*(1+0.1*(U.hp||0))); G.p.hp = G.p.maxHp; G.p.hpMul = 1+0.1*(U.hp||0);
     if(U.tower) G.p.turrets[0] = {def:TD(0,1,G.p.fac), cdT:0, ang:0, recoil:0};
@@ -602,7 +612,7 @@ function makeUnit(d, x, extra){
 }
 function spawnBoss(s){
   const d = bossDef(s.era, s.fac);
-  const u = makeUnit(d, s.front + s.dir*(d.w/2+6), {lvl:4, boss:true, slamT:5, sumT:9});
+  const u = makeUnit(d, s.front + s.dir*(d.w/2+6), {lvl:4, boss:true, slamT:5, sumT:9}); markSeen(d);
   s.units.push(u); (G.bosses = G.bosses||[]).push(u);
   sprite(d, 4);
   if(!G.demo){ flash((s===G.p ? "⚔ Ton boss entre en jeu : " : "☠ Boss ennemi : ")+d.name); sfx("special"); G.shake = 8; }
@@ -784,7 +794,7 @@ function damageUnit(u, dmg, by, src){
     const gold = Math.round(u.def.cost*1.2*mul), xp = Math.round(u.def.cost*mul);
     by.gold += gold; by.xp += xp*(by.xpMul||1);
     opp(by).xp += Math.round(u.def.cost*0.25);
-    if(by===G.p){ addText(u.x, GY-u.def.h-16, "+"+gold, "#fcd34d"); if(onScreen(u.x)) sfx("coin"); }
+    if(by===G.p){ G.pKills = (G.pKills||0) + 1; addText(u.x, GY-u.def.h-16, "+"+gold, "#fcd34d"); if(onScreen(u.x)) sfx("coin"); }
     G.corpses.push({u, side:opp(by), t:0});
     if(ORG.has(u.def.visual) && G.decals.length < 45) G.decals.push({x:u.x, r:6+u.def.w*0.25+Math.random()*4, c: u.def.fac==="c" ? mix(CRE.skin[u.def.era], "#1a2a08", 0.5) : u.def.visual==="gargoyle" ? "#3a3632" : u.def.fac==="v" ? "#2a0010" : "#3a0606", t:0});
     if(u.def.fac==="c"){ sparks(u.x, GY-u.def.h*0.6, 10, "#65a30d"); puff(u.x, GY-u.def.h*0.4, 3, "#4d5a2a", 8); }
@@ -835,7 +845,7 @@ function step(dt){
       const pt = prodTime(s, d);
       if(s.prodT < pt) s.prodT += dt;
       if(s.prodT >= pt && !blocked){
-        const nu = makeUnit(d, spawnX);
+        const nu = makeUnit(d, spawnX); markSeen(d);
         if(s.res){ const a = 1 + 0.1*resL(s,"arm"); nu.maxHp = Math.round(nu.maxHp*a); nu.hp = nu.maxHp; nu.dm *= 1 + 0.1*resL(s,"wpn"); }
         const vetL = G.mode==="survival" && s===G.e ? G.waveLvl : G.mode==="siege" && s===G.e ? Math.min(4, Math.floor(G.t/170)) : 0;
         if(vetL){ const L = vetL; nu.lvl = L; nu.maxHp = Math.round(nu.maxHp*Math.pow(1.22,L)); nu.hp = nu.maxHp; nu.dm = Math.pow(1.18,L); sprite(d, L); }
@@ -951,6 +961,7 @@ function step(dt){
   if(G.evOn && !G.demo && !G.over) stepEvents(dt);
   if(G.events && G.events.length){ const due = G.events.filter(ev=>ev.t<=G.t); G.events = G.events.filter(ev=>ev.t>G.t); for(const ev of due) if(!G.over) ev.fn(); }
   if(G.mode==="survival" && !G.demo){
+    if(G.wave > (G.wRec||0)){ G.wRec = G.wave; if(G.wave > loadJSON("fdt_surv",0)){ saveJSON("fdt_surv", G.wave); achCheck(); } }
     G.waveT -= dt;
     if(canEvolve(G.e)) evolve(G.e);           // l'ennemi change d'époque uniquement quand il a l'XP nécessaire
     if(G.waveT <= 0){ G.wave++; G.waveT = G.waveGap || 40;
@@ -962,6 +973,7 @@ function step(dt){
       flash("Vague "+G.wave+(G.wave%5===0 ? " · un boss approche !" : "")); sfx("special"); }
   }
   if(G.mode==="siege" && !G.over && G.t >= G.siegeDur) endGame(true);
+  if(G.mod==="blitz" && !G.over && G.t >= 480){ flash("⏱ Temps écoulé !"); endGame(false); }
   if(G.mode==="campaign" && !G.guardian && G.e.hp < G.e.maxHp*0.6){ G.guardian = true; spawnBoss(G.e); }
   if(G.p.assist && G.p.assist.special && G.p.specialCd<=0 && !G.over) useSpecial(G.p);   // auto-attaque : lancée dès qu'elle est prête
   for(const s of [G.p,G.e]) if(s.auto || s.assist){ s.think-=dt; if(s.think<=0){ s.think=0.8*(s===G.e?G.diff.think:1); ai(s); } }
@@ -1040,11 +1052,12 @@ function ai(s){
 function endGame(won){
   G.over = true;
   if(G.demo){ setTimeout(()=>{ if(G.demo) newGame("normal", true); }, 1500); return; }
-  sfx(won?"evolve":"lose");
+  sfx(won?"evolve":"lose"); recordGame(won);
+  if(G.mode==="campaign" && won && G.mission===MISSIONS.length-1) setTimeout(()=>storyScreen(MISSIONS.length, null), 50);
   const again = `go('${G.diffKey}', ${JSON.stringify({mode:G.mode, mission:G.mission}).replace(/"/g,"&quot;")})`;
   if(G.mode==="survival"){
-    const gain = Math.round((Math.max(0, G.wave-1) + G.bossKills*2) * (G.relicMul || 1)), best = loadJSON("fdt_surv", 0);
-    saveJSON("fdt_relics", relics() + gain); if(G.wave > best) saveJSON("fdt_surv", G.wave);
+    const gain = Math.round((Math.max(0, G.wave-1) + G.bossKills*2) * (G.relicMul || 1)), best = G.survBest0 ?? loadJSON("fdt_surv", 0);
+    saveJSON("fdt_relics", relics() + gain); if(G.wave > loadJSON("fdt_surv", 0)) saveJSON("fdt_surv", G.wave);
     showOverlay(`<h1 class="title">LA FAILLE T'A ENGLOUTI</h1><p class="sub">Vague atteinte : <b>${G.wave}</b> ${G.wave>best?"· nouveau record !":"· record "+best} · boss vaincus : ${G.bossKills}<br>Reliques gagnées : <b style="color:var(--gold)">+${gain}</b> (total ${relics()})</p>
       <div class="row"><button class="big g" onclick="${again}">Rejouer</button><button class="big o" onclick="menuSurvival()">Sanctuaire</button><button class="big" onclick="startMenu()">Menu</button></div>`); return; }
   if(G.mode==="siege"){
@@ -1054,9 +1067,12 @@ function endGame(won){
     const key = "fdt_camp_"+G.p.fac, st = loadJSON(key, []);
     const stars = won ? 1 + (G.p.hp/G.p.maxHp >= 0.5 ? 1 : 0) + (G.t <= 420 ? 1 : 0) : 0;
     if(stars > (st[G.mission]||0)){ st[G.mission] = stars; saveJSON(key, st); }
-    const next = won && G.mission < 7 ? `<button class="big o" onclick="go('normal', {mode:'campaign', mission:${G.mission+1}})">Mission suivante</button>` : "";
+    const next = won && G.mission < MISSIONS.length-1 ? `<button class="big o" onclick="go('normal', {mode:'campaign', mission:${G.mission+1}})">Mission suivante</button>` : "";
     showOverlay(`<h1 class="title">${won?"MISSION ACCOMPLIE":"MISSION ÉCHOUÉE"}</h1><p class="sub">${MISSIONS[G.mission].t} · ${won ? "★".repeat(stars)+"☆".repeat(3-stars) : "réessaie !"}<br><small>★ victoire · ★ base à 50 % ou plus · ★ en moins de 7 min</small></p>
       <div class="row">${next}<button class="big g" onclick="${again}">Rejouer</button><button class="big" onclick="menuCampaign()">Missions</button></div>`); return; }
+  if(G.mode==="challenge"){ const L = loadJSON("fdt_chal", {})[G.mod] || [], r = won ? L.findIndex(b => Math.abs(b.t - G.t) < 0.01) : -1, C = CHAL.find(c=>c.id===G.mod);
+    showOverlay(`<h1 class="title">${won?"DÉFI RELEVÉ !":"DÉFI ÉCHOUÉ"}</h1><p class="sub">${C ? C.name : ""} · ${fmtTime(G.t)}${r>=0 ? " · place n°"+(r+1)+" au classement" : ""}</p>
+      <div class="row"><button class="big g" onclick="${again}">Rejouer</button><button class="big o" onclick="menuChallenge()">Défis</button><button class="big" onclick="startMenu()">Menu</button></div>`); return; }
   if(G.mode==="daily" && won){ const k = "fdt_daily_"+Math.floor(Date.now()/86400000), b = loadJSON(k, 0); if(!b || G.t < b) saveJSON(k, G.t); }
   let best = null; try{ best = JSON.parse(localStorage.getItem("fdt_best")||"null"); }catch(e){}
   const rank = {facile:1,normal:2,difficile:3};
@@ -3606,7 +3622,29 @@ const MODES = {
   survival:{e:"🌀", name:"Survie", desc:"Des vagues sans fin et un boss toutes les 5 vagues. Les reliques débloquent des bonus."},
   siege:{e:"🏰", name:"Siège", desc:"Ta forteresse renforcée doit tenir 15 minutes face à un ennemi sans limite."},
   daily:{e:"🎲", name:"Défi du jour", desc:""},
+  challenge:{e:"🏅", name:"Défis", desc:"Des règles imposées et ton classement : tes 5 meilleurs temps pour chaque défi."},
 };
+const CHAL = [
+  {id:"blitz", name:"Blitzkrieg", desc:"Détruis la base ennemie en moins de 8 minutes."},
+  {id:"noturret", name:"Sans tourelles", desc:"Personne ne peut construire de tourelle."},
+  {id:"frozen", name:"Âge figé", desc:"Impossible d'évoluer : tout se joue à la Préhistoire."},
+  {id:"poor", name:"Disette", desc:"Revenus et butin divisés par deux."},
+  {id:"fury", name:"Furie", desc:"Dégâts +50 %, attaque spéciale deux fois plus rapide."},
+  {id:"night", name:"Nuit éternelle", desc:"Nuit permanente : les races de la nuit sont 25 % plus fortes."},
+  {id:"champions", name:"Champions", desc:"Les unités montent de niveau deux fois plus vite."},
+  {id:"titans", name:"Choc des titans", desc:"L'ennemi est en Difficile et chaque camp commence au Moyen Âge."}];
+let chalSel = "blitz";
+function menuChallenge(id){
+  if(id) chalSel = id; const C = CHAL.find(c=>c.id===chalSel), board = loadJSON("fdt_chal", {})[chalSel] || [];
+  showOverlay(`<div class="shead"><button class="back" onclick="menuModes()">←</button><h2>🏅 Défis</h2></div>
+  <div class="setup" style="overflow-y:auto">${raceCards()}${oppRow()}
+    <div><div class="lbl">Défi</div><div class="seg">${CHAL.map(c=>`<button class="${c.id===chalSel?"on":""}" onclick="menuChallenge('${c.id}')">${c.name}</button>`).join("")}</div></div>
+    <div class="sgrid"><div><div class="lbl">Règle</div><div class="info" style="color:#e0d2b4">${C.desc}</div></div>
+      <div><div class="lbl">Classement (meilleurs temps)</div><div class="info">${board.length ? board.map((b,i)=>`${["🥇","🥈","🥉","4.","5."][i]} ${fmtTime(b.t)} · ${FAC[b.f]?FAC[b.f].name:""}`).join("<br>") : "Aucune victoire pour l'instant."}</div></div></div>
+    <div class="launch"><div class="info">Victoire obligatoire pour entrer au classement.</div><button class="cta" onclick="go(chalSel==='titans'?'difficile':'normal',{mode:'challenge',chal:chalSel})">RELEVER LE DÉFI</button></div>
+  </div>`, "full");
+  fillRaceIcons();
+}
 let lastCfg = loadJSON("fdt_last", {mode:"conquest", diff:"normal"});
 function menuHeader(){ return `<div class="logo">ÆONFALL</div>`; }
 // aperçu animé d'une unité (cycle de marche)
@@ -3646,7 +3684,7 @@ function startMenu(){
       <div>${menuHeader()}<div class="tagl">La Guerre des Âges</div></div>
       <button class="cta" onclick="menuModes()">▶ JOUER<small>Choisis un mode de jeu</small></button>
       <button class="mbtn" onclick="quickPlay()"><span class="ic">⚡</span><span>Partie rapide<small>${M.name} · ${f.name} · ${lastCfg.mode==="campaign"||lastCfg.mode==="survival" ? "" : DIFF[lastCfg.diff].label}</small></span></button>
-      <div class="mrow"><button class="mbtn" onclick="menuSettings()"><span class="ic">⚙</span>Paramètres</button><button class="mbtn" onclick="menuHelp()"><span class="ic">❔</span>Comment jouer</button></div>
+      <div class="mrow m4"><button class="mbtn" onclick="menuSettings()"><span class="ic">⚙</span>Réglages</button><button class="mbtn" onclick="menuHelp()"><span class="ic">❔</span>Aide</button><button class="mbtn" onclick="menuBestiary()"><span class="ic">📖</span>Bestiaire</button><button class="mbtn" onclick="menuAch()"><span class="ic">🏆</span>Succès</button></div>
     </div>
     <div class="showcase">
       <button class="arrow l" onclick="pickF('${keys[(idx+keys.length-1)%keys.length]}')">◀</button>
@@ -3663,7 +3701,7 @@ function quickPlay(){ const c = lastCfg; if(c.mode==="campaign") return menuCamp
 function menuModes(){
   const dm = dailyToday();
   showOverlay(`<div class="shead"><button class="back" onclick="startMenu()">←</button><h2>Modes de jeu</h2></div>
-  <div class="mgrid">${Object.entries(MODES).map(([k,m])=>`<button class="mcard ${k===lastCfg.mode?"hot":""}" onclick="${k==="campaign"?"menuCampaign()":k==="survival"?"menuSurvival()":`menuSetup('${k}')`}">
+  <div class="mgrid">${Object.entries(MODES).map(([k,m])=>`<button class="mcard ${k===lastCfg.mode?"hot":""}" onclick="${k==="campaign"?"menuCampaign()":k==="survival"?"menuSurvival()":k==="challenge"?"menuChallenge()":`menuSetup('${k}')`}">
     <span class="e">${m.e}</span><b>${m.name}</b><p>${k==="daily" ? "<b style='font-size:12px;color:#fde68a'>"+dm.name+"</b> · "+dm.desc : m.desc}</p><span class="rec">${recordFor(k)}</span></button>`).join("")}</div>`, "full");
 }
 function raceCards(){ return `<div><div class="lbl">Ta race</div><div class="rgrid">${Object.entries(FAC).map(([k,f])=>`<button class="rcard ${k===pickFac?"on":""}" onclick="pickF('${k}', true)"><canvas width="112" height="84" data-f="${k}"></canvas><span><b style="color:${f.light}">${f.name}</b><small>${f.desc}</small></span></button>`).join("")}</div></div>`; }
@@ -3679,11 +3717,35 @@ function menuSetup(mode){
   </div>`, "full");
   fillRaceIcons();
 }
+// ---------- campagne scénarisée : un récit illustré avant chaque mission ----------
+const STORY = [
+  "Au commencement, il n'y avait que la vallée, le feu et la faim. Deux peuples ont vu la même aube se lever sur les mêmes terres. Il n'en restera qu'un.",
+  "Des siècles ont passé. Les tribus sont devenues des cités, et les cités des empires. Mais sous les temples de marbre, quelque chose se souvient de la première guerre.",
+  "Les bannières claquent au-dessus des remparts. On dit que les morts de la vallée ne dorment plus et que la lune saigne certaines nuits.",
+  "La poudre a remplacé la foi. Les canons tonnent, mais aucun boulet ne fait taire ce qui murmure dans les caves des forteresses.",
+  "Des colonnes infinies marchent au son des tambours. Les généraux parlent de gloire ; les soldats, eux, parlent des ombres qui suivent l'armée.",
+  "La boue, les barbelés, le gaz. Dans les tranchées, on raconte que l'ennemi ne meurt plus vraiment. On raconte aussi qu'il a faim.",
+  "Le ciel brûle. Les villes tombent les unes après les autres. Dans les ruines, les vieilles alliances entre les hommes et les monstres se réveillent.",
+  "L'acier, l'électronique et la peur. Le monde moderne croyait avoir chassé ses démons. Il n'a fait que les nourrir.",
+  "La Terre n'est plus qu'un champ de ruines sous des planètes inconnues. La guerre des âges s'achève ici, entre les étoiles. Une dernière bataille."];
+const EPILOGUE = "Le dernier bastion est tombé. Les âges se referment derrière toi comme les pages d'un livre noir. Mais dans le silence des étoiles, quelque chose a entendu le vacarme… et il s'est retourné.";
+const STORY_HERO = {h:"Toi, chef des hommes", c:"Toi, prêtre du Dormeur", v:"Toi, seigneur de la nuit", w:"Toi, alpha de la meute"};
+function storyScreen(i, start){
+  const era = Math.min(i, LAST_ERA), bg = window.BGDATA && BGDATA[era] ? `background:linear-gradient(90deg,rgba(8,6,5,.92) 0%,rgba(8,6,5,.75) 50%,rgba(8,6,5,.35) 100%),url(${BGDATA[era]}) center/cover` : "";
+  const last = i >= MISSIONS.length, txt = last ? EPILOGUE : STORY[i];
+  showOverlay(`<div style="position:absolute;inset:0;${bg};z-index:-1"></div>
+    <div class="shead"><button class="back" onclick="menuCampaign()">←</button><h2>${last ? "Épilogue" : (i+1)+". "+MISSIONS[i].t}</h2><span class="info" style="text-align:right">${ERAS[era].name}</span></div>
+    <div class="bdet"><canvas id="storyCv" width="400" height="300"></canvas><div>
+      <p style="font-family:Georgia,serif;font-size:15px;line-height:1.6;color:#e9dcc0"><i>${STORY_HERO[pickFac]||"Toi"}…</i><br>${txt}</p>
+      ${last ? "" : `<p style="color:#b89a72">Objectif : ${MISSIONS[i].d}</p>`}
+      <div class="launch"><button class="cta" onclick="${last ? "menuCampaign()" : `go('normal',{mode:'campaign',mission:${i}})`}">${last ? "FIN" : "COMMENCER LA MISSION"}</button></div></div></div>`, "full");
+  animPreview($("storyCv"), UD(era, last ? 3 : 2, pickFac), FAC[pickFac].team);
+}
 function menuCampaign(){
   const st = loadJSON("fdt_camp_"+pickFac, []);
   let h = "";
   for(let i=0;i<MISSIONS.length;i++){ const open = i===0 || (st[i-1]||0) > 0, n = st[i]||0;
-    h += `<button class="mis" ${open?"":"disabled"} onclick="go('normal',{mode:'campaign',mission:${i}})"><b>${i+1}. ${MISSIONS[i].t}</b><span>${ERAS[i].name}</span><br><span class="st">${"★".repeat(n)}${"☆".repeat(3-n)}</span></button>`; }
+    h += `<button class="mis" ${open?"":"disabled"} onclick="storyScreen(${i})"><b>${i+1}. ${MISSIONS[i].t}</b><span>${ERAS[i].name}</span><br><span class="st">${"★".repeat(n)}${"☆".repeat(3-n)}</span></button>`; }
   showOverlay(`<div class="shead"><button class="back" onclick="menuModes()">←</button><h2>📜 Campagne</h2><span class="info" style="text-align:right">${recordFor("campaign")}</span></div>
   <div class="setup">${raceCards()}<div class="mlist" style="margin-top:0">${h}</div>
   <div class="info">L'époque est verrouillée pendant la mission. Un boss garde la base ennemie quand elle tombe sous 60 % de vie. Tes étoiles sont propres à chaque race.</div></div>`, "full");
@@ -3725,6 +3787,93 @@ function survSettings(C){
       <div><div class="lbl">Or de départ</div>${opt("gold", [[0,"Normal"],[500,"+500"],[1500,"+1 500"]])}</div>
     </div>
     <div class="info">Reliques gagnées : ×${SURV_DIFF[C.diff].relic} selon la difficulté.</div>`;
+}
+// ---------- succès et déblocages ----------
+let STATS = loadJSON("fdt_stats", {});
+const st = k => STATS[k] || 0;
+const campStars = f => loadJSON("fdt_camp_"+f, []).reduce((a,v)=>a+(v||0),0);
+const ACH = [
+  {id:"win1",   ic:"⚔", name:"Premier sang",        desc:"Gagne une partie.",                         ok:()=>st("wins")>=1},
+  {id:"conqH",  ic:"👑", name:"Conquérant",          desc:"Gagne une Conquête en Difficile.",          ok:()=>st("conqHard")>=1},
+  {id:"raceh",  ic:"🛡", name:"Héros des hommes",     desc:"Gagne avec les Humains.",                    ok:()=>st("win_h")>=1},
+  {id:"racec",  ic:"🐙", name:"Voix des abysses",    desc:"Gagne avec les Créatures.",                  ok:()=>st("win_c")>=1},
+  {id:"racev",  ic:"🦇", name:"Sang noble",          desc:"Gagne avec les Vampires.",                   ok:()=>st("win_v")>=1},
+  {id:"racew",  ic:"🐺", name:"Chef de meute",       desc:"Gagne avec les Loups-garous.",               ok:()=>st("win_w")>=1},
+  {id:"future", ic:"🛰", name:"Au-delà du temps",    desc:"Atteins l'époque du Futur.",                 ok:()=>st("future")>=1},
+  {id:"surv10", ic:"🌀", name:"Survivant",           desc:"Atteins la vague 10 en Survie.",             ok:()=>loadJSON("fdt_surv",0)>=10},
+  {id:"surv25", ic:"🌀", name:"Gardien de la faille", desc:"Atteins la vague 25 en Survie.",            ok:()=>loadJSON("fdt_surv",0)>=25},
+  {id:"surv50", ic:"🌀", name:"Immortel",            desc:"Atteins la vague 50 en Survie.",             ok:()=>loadJSON("fdt_surv",0)>=50},
+  {id:"boss5",  ic:"☠", name:"Tueur de géants",     desc:"Abats 5 boss.",                              ok:()=>st("bosses")>=5},
+  {id:"boss25", ic:"☠", name:"Fléau des légendes",  desc:"Abats 25 boss.",                             ok:()=>st("bosses")>=25},
+  {id:"k1000",  ic:"💀", name:"Moissonneur",         desc:"Tue 1 000 unités ennemies.",                 ok:()=>st("kills")>=1000},
+  {id:"k10000", ic:"💀", name:"Apocalypse",          desc:"Tue 10 000 unités ennemies.",                ok:()=>st("kills")>=10000},
+  {id:"res5",   ic:"⚗", name:"Savant",              desc:"Monte une recherche au niveau 5.",           ok:()=>st("resMax")>=1},
+  {id:"best50", ic:"📖", name:"Naturaliste",         desc:"Découvre la moitié du bestiaire.",           ok:()=>Object.keys(SEEN).length >= N_ERAS*5*4/2},
+  {id:"bestAll",ic:"📖", name:"Encyclopédiste",      desc:"Découvre tout le bestiaire.",                ok:()=>Object.keys(SEEN).length >= N_ERAS*5*4},
+  {id:"ev6",    ic:"🌕", name:"Témoin des présages", desc:"Vis 6 événements différents.",               ok:()=>Object.keys(loadJSON("fdt_evseen",{})).length>=6},
+  {id:"camp",   ic:"📜", name:"Chroniqueur",         desc:"Termine la campagne avec une race.",         ok:()=>Object.keys(FAC).some(f=>loadJSON("fdt_camp_"+f,[]).filter(Boolean).length>=MISSIONS.length)},
+  {id:"stars",  ic:"⭐", name:"Perfection",          desc:"Obtiens toutes les étoiles de la campagne avec une race.", ok:()=>Object.keys(FAC).some(f=>campStars(f)>=MISSIONS.length*3)},
+  {id:"siege",  ic:"🏰", name:"Inébranlable",        desc:"Tiens le Siège 15 minutes.",                 ok:()=>st("siege")>=1},
+  {id:"chal",   ic:"🏅", name:"Relève le gant",      desc:"Gagne 3 défis différents.",                  ok:()=>Object.keys(loadJSON("fdt_chal",{})).length>=3}];
+const BANNERS = [{n:0, name:"Couleur de la race", c:null}, {n:5, name:"Or", c:"#d4a017"}, {n:10, name:"Argent", c:"#c8ccd4"}, {n:15, name:"Jade", c:"#14b8a6"}, {n:20, name:"Ébène", c:"#3f3a52"}];
+const achDone = () => loadJSON("fdt_ach", {});
+function bannerCol(){ const b = BANNERS.find(x=>x.c===loadJSON("fdt_banner",null)); return b && Object.keys(achDone()).length >= b.n ? b.c : null; }
+function achCheck(){
+  const done = achDone(); let n = 0;
+  for(const a of ACH) if(!done[a.id] && a.ok()){ done[a.id] = Date.now(); n++; if(G && !G.demo) setTimeout(()=>{ flash("🏆 Succès débloqué : "+a.name); sfx("evolve"); }, 600*n); }
+  if(n) saveJSON("fdt_ach", done);
+}
+function statAdd(k, v=1){ STATS[k] = st(k) + v; }
+function recordGame(won){
+  if(G.demo) return;
+  if(G.evSeen){ const e = loadJSON("fdt_evseen", {}); Object.assign(e, G.evSeen); saveJSON("fdt_evseen", e); }
+  statAdd("kills", G.pKills||0); statAdd("bosses", G.bossKills||0);
+  if(RES.some(r => resL(G.p, r.id) >= RES_MAX)) statAdd("resMax");
+  if(G.p.era >= FUT_ERA) statAdd("future");
+  if(won){ statAdd("wins"); statAdd("win_"+G.p.fac); if(G.mode==="conquest" && G.diffKey==="difficile") statAdd("conqHard"); if(G.mode==="siege") statAdd("siege");
+    if(G.mode==="challenge"){ const B = loadJSON("fdt_chal", {}), L = B[G.mod] || []; L.push({t:G.t, f:G.p.fac}); L.sort((a,b)=>a.t-b.t); B[G.mod] = L.slice(0,5); saveJSON("fdt_chal", B); } }
+  saveJSON("fdt_stats", STATS); achCheck();
+}
+function menuAch(){
+  const done = achDone(), n = Object.keys(done).length, cur = loadJSON("fdt_banner", null);
+  showOverlay(`<div class="shead"><button class="back" onclick="startMenu()">←</button><h2>🏆 Succès</h2><span class="info" style="text-align:right">${n} / ${ACH.length} · ennemis tués : ${fmtN(st("kills"))} · boss : ${st("bosses")}</span></div>
+    <div><div class="lbl">Bannière de ton camp (débloquée par les succès)</div><div class="seg">${BANNERS.map(b=>`<button class="${(b.c===cur || (!b.c && !cur))?"on":""}" ${n<b.n?"disabled":""} onclick="saveJSON('fdt_banner',${b.c?`'${b.c}'`:"null"});menuAch()">${b.c?`<span style="display:inline-block;width:10px;height:10px;background:${b.c};border:1px solid #000;margin-right:5px"></span>`:""}${b.name}${n<b.n?` · ${b.n} succès`:""}</button>`).join("")}</div></div>
+    <div class="upg" style="overflow-y:auto;flex:1;min-height:0;align-content:start">${ACH.map(a=>`<div class="up" style="${done[a.id]?"border-color:#d4a017":"opacity:.5"}"><b>${a.ic} ${a.name}</b>${a.desc}${done[a.id]?"<br><span style='color:#d4a017'>✓ débloqué</span>":""}</div>`).join("")}</div>`, "full");
+}
+// ---------- bestiaire : toutes les unités et boss rencontrés ----------
+let SEEN = loadJSON("fdt_seen", {});
+function markSeen(d){ const k = (d.boss ? "B" : "") + d.fac + d.era + "_" + d.k; if(SEEN[k] || (G && G.demo)) return; SEEN[k] = 1; saveJSON("fdt_seen", SEEN); if(typeof achCheck==="function") achCheck(); }
+const LORE = {
+  h:["Le gros de l'armée : ils tiennent la ligne et tombent les premiers.","Ils frappent de loin, à l'abri derrière les lignes.","Cavalerie et machines rapides : ils percent les rangs adverses.","L'arme lourde de l'époque, lente mais dévastatrice."],
+  c:["Ils sortent des eaux noires en rampant, affamés de chair.","Un œil qui ne se ferme jamais et qui crache l'acide.","Une chose à quatre pattes qui ne devrait pas exister.","Un rejeton colossal des profondeurs, adoré par les fous."],
+  v:["Des serviteurs rongés par la faim, sans volonté propre.","La noblesse de la nuit, qui saigne ses ennemis à distance.","Des ailes de cuir qui obscurcissent la lune.","Des gardiens de pierre réveillés par le sang."],
+  w:["La meute : rapide, cruelle, toujours en surnombre.","Ceux qui parlent à la lune et lancent ses malédictions.","L'homme a laissé la place à la bête.","Le chef de meute, une montagne de muscles et de crocs."]};
+let BEST_FAC = "h";
+function menuBestiary(f){
+  if(f) BEST_FAC = f; const F = BEST_FAC, tot = N_ERAS*5, seen = Object.keys(SEEN).filter(k => k.replace("B","")[0]===F).length;
+  let h = "";
+  for(let e=0;e<N_ERAS;e++){
+    h += `<div class="bera">${ERAS[e].name}</div><div class="bgrid">`;
+    for(let k=0;k<4;k++){ const d = UD(e,k,F), ok = SEEN[F+e+"_"+k];
+      h += `<button class="bcard ${ok?"":"unk"}" ${ok?`onclick="bestDetail('${F}',${e},${k},false)"`:""}><span data-ic="${F},${e},${k},0"></span><b>${ok ? d.name : "???"}</b></button>`; }
+    const okB = SEEN["B"+F+e+"_"+BOSS[F][e].k], bd = bossDef(e, F);
+    h += `<button class="bcard boss ${okB?"":"unk"}" ${okB?`onclick="bestDetail('${F}',${e},${BOSS[F][e].k},true)"`:""}><span data-ic="${F},${e},${BOSS[F][e].k},1"></span><b>${okB ? "☠ "+bd.name : "☠ ???"}</b></button></div>`;
+  }
+  showOverlay(`<div class="shead"><button class="back" onclick="startMenu()">←</button><h2>📖 Bestiaire</h2><span class="info" style="text-align:right">${seen} / ${tot} découverts</span></div>
+    <div class="seg" style="margin-bottom:4px">${Object.entries(FAC).map(([k,v])=>`<button class="${k===F?"on":""}" onclick="menuBestiary('${k}')">${v.name}</button>`).join("")}</div>
+    <div style="overflow-y:auto;flex:1;min-height:0">${h}</div>`, "full");
+  document.querySelectorAll("[data-ic]").forEach(el => { const [f2,e,k,b] = el.dataset.ic.split(","), d = +b ? bossDef(+e,f2) : UD(+e,+k,f2);
+    const ok = +b ? SEEN["B"+f2+e+"_"+k] : SEEN[f2+e+"_"+k], c = unitIcon(d, FAC[f2].team); if(!ok){ c.style.filter = "brightness(0) opacity(.6)"; } el.replaceWith(c); });
+}
+function bestDetail(f, e, k, boss){
+  const d = boss ? bossDef(e, f) : UD(e, k, f), kind = d.range>10 ? "Attaque à distance" : "Corps à corps";
+  showOverlay(`<div class="shead"><button class="back" onclick="menuBestiary()">←</button><h2>${boss?"☠ ":""}${d.name}</h2><span class="info" style="text-align:right">${FAC[f].name} · ${ERAS[e].name}</span></div>
+    <div class="bdet"><canvas id="bestCv" width="400" height="300"></canvas><div>
+      <p>${boss ? "Un champion légendaire qui ne paraît qu'une fois par époque. Abattre ce monstre change le cours d'une bataille." : LORE[f][k]}</p>
+      <div class="traits" style="display:flex;flex-wrap:wrap;gap:6px">
+        <span class="chip">${kind}${d.splash?" · zone":""}</span><span class="chip">PV ${fmtN(d.hp)}</span><span class="chip">Dégâts ${fmtN(d.dmg)}</span>
+        <span class="chip">Cadence ${d.cd}s</span><span class="chip">Vitesse ${Math.round(d.speed)}</span>${boss?"":`<span class="chip">Prix ${fmtN(d.cost)}</span><span class="chip">Production ${d.time}s</span>`}</div></div></div>`, "full");
+  animPreview($("bestCv"), d, FAC[f].team);
 }
 function buyUpg(id){ const U = upg(), u = UPG.find(x=>x.id===id), l = U[id]||0, c = u.cost(l); if(l>=u.max || relics()<c) return; saveJSON("fdt_relics", relics()-c); U[id] = l+1; saveJSON("fdt_upg", U); sfx("build"); menuSurvival(); }
 function menuSettings(){
