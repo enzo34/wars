@@ -515,6 +515,7 @@ function newGame(diff, demo=false, fac="h", opts={}){
   if(demo || location.hash.includes("auto")) G.p.auto = true;
   G.motes = Array.from({length:46}, (_,i)=>({x:hash(i*2.7)*W, y:GY-20-hash(i*5.3)*230, ph:hash(i*1.9)*6.28, sp:6+hash(i*3.3)*14}));
   G.tentacles = []; G.rituals = []; G.decals = []; G.bolt = null; G.nextBolt = 8 + Math.random()*10;
+  G.ev = null; G.nextEv = 70 + Math.random()*40; G.evOn = loadJSON("fdt_events", true); G.meteors = [];
   G.ash = Array.from({length:55}, (_,i)=>({x:Math.random(), y:Math.random(), s:0.6+Math.random()*1.4, ph:Math.random()*6, ember: i<10}));
   G.clouds = Array.from({length:7}, (_,i)=>({x:hash(i+1)*1400, y:90+hash(i+9)*90, s:0.6+hash(i+3)*0.8}));
   window.__G = G;
@@ -542,6 +543,71 @@ function spawnBoss(s){
   if(!G.demo){ flash((s===G.p ? "⚔ Ton boss entre en jeu : " : "☠ Boss ennemi : ")+d.name); sfx("special"); G.shake = 8; }
 }
 function canQueue(s,k){ return s.queue.length<5 && s.gold>=UD(s.era,k,s.fac).cost; }
+// ---------- recherches (améliorations achetées pendant la partie, conservées d'une époque à l'autre) ----------
+const RES = [
+  {id:"arm",  ic:"🛡", name:"Blindage",      desc:"+10 % de PV pour les nouvelles unités"},
+  {id:"wpn",  ic:"⚔", name:"Armement",      desc:"+10 % de dégâts pour les nouvelles unités"},
+  {id:"fort", ic:"🏰", name:"Fortification", desc:"+12 % de dégâts des tourelles"},
+  {id:"log",  ic:"⚙", name:"Logistique",    desc:"−8 % de temps de production"},
+  {id:"myst", ic:"✦", name:"Mysticisme",    desc:"−8 % de recharge de l'attaque spéciale"}];
+const RES_MAX = 5;
+const resL = (s, id) => (s.res && s.res[id]) || 0;
+const resCost = (s, id) => Math.round(150*costMul(s.era)*Math.pow(1.6, resL(s,id)));
+const prodTime = (s, d) => d.time * (1 - 0.08*resL(s,"log"));
+function buyRes(s, id){ const l = resL(s,id), c = resCost(s,id); if(l >= RES_MAX || s.gold < c) return false;
+  s.gold -= c; (s.res || (s.res = {}))[id] = l+1; if(s===G.p){ sfx("build"); if(G.ach) achCheck(); } return true; }
+function menuResearch(){
+  if(!G || G.over || G.demo) return; G.paused = true; $("pause").textContent = "▶";
+  const cards = RES.map(r => { const l = resL(G.p, r.id), c = resCost(G.p, r.id), maxed = l >= RES_MAX;
+    return `<button class="up" ${maxed || G.p.gold < c ? "disabled" : ""} onclick="buyRes(G.p,'${r.id}');menuResearch()"><b>${r.ic} ${r.name} <span class="lv">${l}/${RES_MAX}</span></b>${r.desc}<br>${maxed ? "max" : "<span style='color:var(--gold)'>● "+fmtN(c)+"</span>"}</button>`; }).join("");
+  showOverlay(`<h1 class="title">RECHERCHES</h1><p class="sub">Or : <b style="color:var(--gold)">${fmtN(G.p.gold)}</b> · le prix suit l'époque en cours, les bonus restent acquis</p>
+    <div class="upg">${cards}</div><div class="row" style="margin-top:10px"><button class="big g" onclick="togglePause(false)">Reprendre</button></div>`);
+}
+// ---------- événements du champ de bataille ----------
+const EVT = [
+  {id:"moon",    fac:"w", ic:"🌕", name:"Pleine lune",       desc:"les loups-garous frappent 30 % plus fort", col:"#bfdbfe", a:0.10},
+  {id:"eclipse", fac:"v", ic:"🌑", name:"Éclipse",           desc:"les vampires frappent 30 % plus fort",     col:"#450a0a", a:0.30},
+  {id:"mist",    fac:"c", ic:"🌫", name:"Brume abyssale",    desc:"les créatures frappent 30 % plus fort",    col:"#14532d", a:0.20},
+  {id:"rally",   fac:"h", ic:"📯", name:"Cri de ralliement", desc:"les humains frappent 30 % plus fort",      col:"#f59e0b", a:0.08},
+  {id:"storm",   fac:null, ic:"⚡", name:"Orage",            desc:"la foudre frappe au hasard",               col:"#1e1b4b", a:0.22},
+  {id:"meteor",  fac:null, ic:"☄", name:"Pluie de météores", desc:"des météores s'écrasent sur le champ",     col:"#7c2d12", a:0.12}];
+function stepEvents(dt){
+  if(!G.ev){ if(G.t < G.nextEv) return;
+    const pool = EVT.filter(e => !e.fac || e.fac===G.p.fac || e.fac===G.e.fac), E = pool[Math.floor(Math.random()*pool.length)];
+    G.ev = {E, t:28 + Math.random()*10, k:1.5, a:0}; flash(`${E.ic} ${E.name} : ${E.desc}`); sfx(E.id==="storm" ? "thunder" : "special");
+    G.evSeen = G.evSeen || {}; G.evSeen[E.id] = 1; return; }
+  const ev = G.ev; ev.t -= dt; ev.a = Math.min(1, ev.a + dt*0.8); if(ev.t < 2) ev.a = Math.max(0, ev.t/2);
+  ev.k -= dt;
+  if(ev.k <= 0){
+    const all = [...G.p.units, ...G.e.units].filter(u => !u.dead);
+    if(ev.E.id==="storm"){ ev.k = 1.6 + Math.random()*1.8;
+      const u = all.length && Math.random() < 0.8 ? all[Math.floor(Math.random()*all.length)] : null, x = u ? u.x : G.cam + Math.random()*viewW;
+      const sx = x - G.cam, pts = [[sx + (Math.random()-0.5)*60, VY0]]; let px = pts[0][0], py = VY0;
+      while(py < GY){ px += (Math.random()-0.5)*34 + (sx-px)*0.18; py += 16 + Math.random()*22; pts.push([px, Math.min(GY, py)]); }
+      G.bolt = {pts, t:0.3}; G.flashFx = 0.35; sfx("thunder", 0.6);
+      for(const s2 of [G.p, G.e]) for(const v of s2.units) if(!v.dead && Math.abs(v.x - x) < 40) damageUnit(v, v.maxHp*0.2, opp(s2), null);
+      sparks(x, GY-10, 12, "#c7d2fe"); }
+    else if(ev.E.id==="meteor"){ ev.k = 1.2 + Math.random()*1.6;
+      const x = PB + 120 + Math.random()*(EB - PB - 240); G.meteors.push({x, t:0, dur:0.7, sx:x + 160 + Math.random()*120}); }
+    else ev.k = 99;
+  }
+  for(const m of G.meteors){ m.t += dt; if(m.t >= m.dur && !m.hit){ m.hit = true;
+    const era = Math.max(G.p.era, G.e.era), dmg = 90*statMul(era);
+    for(const s2 of [G.p, G.e]) for(const v of s2.units) if(!v.dead && Math.abs(v.x - m.x) < 55) damageUnit(v, dmg, opp(s2), null);
+    explosionFx(m.x, GY-6, 40, true); if(onScreen(m.x)){ sfx("boom", 0.7); G.shake = Math.min(8, G.shake+3); } } }
+  keep(G.meteors, m => m.t < m.dur + 0.1);
+  if(ev.t <= 0){ G.ev = null; G.nextEv = G.t + 80 + Math.random()*70; }
+}
+function drawEventFx(){
+  for(const m of G.meteors){ if(m.hit) continue; const k = m.t/m.dur, x = m.sx + (m.x - m.sx)*k, y = VY0 + (GY - VY0)*k;
+    ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.strokeStyle = "rgba(255,170,90,.55)"; ctx.lineWidth = 6; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(x + 50, y - 90); ctx.lineTo(x, y); ctx.stroke(); ctx.drawImage(glow("#ff9a3c"), x-22, y-22, 44, 44); ctx.restore(); }
+  if(!G.ev || G.ev.a <= 0) return; const E = G.ev.E;
+  ctx.save(); ctx.setTransform(1,0,0,1,0,0); ctx.globalAlpha = E.a*G.ev.a; ctx.fillStyle = E.col;
+  ctx.globalCompositeOperation = E.id==="moon" || E.id==="rally" ? "soft-light" : "source-over"; ctx.fillRect(0, 0, cv.width, cv.height);
+  if(E.id==="mist"){ ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 0.35*G.ev.a; const g = ctx.createLinearGradient(0, cv.height*0.45, 0, cv.height*0.8); g.addColorStop(0, "rgba(60,120,70,0)"); g.addColorStop(1, "rgba(60,120,70,.9)"); ctx.fillStyle = g; ctx.fillRect(0, cv.height*0.45, cv.width, cv.height*0.4); }
+  ctx.restore();
+}
 function queueUnit(s,k){
   if(!canQueue(s,k)) return false;
   const d = UD(s.era,k,s.fac); s.gold -= d.cost; s.queue.push(d);
@@ -563,7 +629,7 @@ function evolve(s){
 }
 function useSpecial(s){
   if(s.specialCd>0) return;
-  s.specialCd = s.specialMax = SPECIAL_CD * G.specMul * (s.specMul||1) * futMul(s.era);
+  s.specialCd = s.specialMax = SPECIAL_CD * G.specMul * (s.specMul||1) * futMul(s.era) * (1 - 0.08*resL(s,"myst"));
   const o = opp(s), e = s.era, rain = e===1 && s.fac==="h", n = rain ? 26 : 16, dmg = Math.round(70*statMul(e)*(rain?0.65:1));
   for(let i=0;i<n;i++){
     let x;
@@ -642,6 +708,7 @@ function gainKill(src){
 function damageUnit(u, dmg, by, src){
   if(u.dead) return;
   dmg *= G.dmgMul; if(G.mod==="night" && by.fac!=="h") dmg *= 1.25;
+  if(G.ev && G.ev.E.fac && by.fac===G.ev.E.fac) dmg *= 1.3;
   u.hp -= dmg; u.hit = 0.1;
   if(ORG.has(u.def.visual) && Math.random()<0.5 && onScreen(u.x)) sparks(u.x, GY-u.def.h*0.55, 2, u.def.fac==="c" ? CRE.glow[u.def.era] : u.def.visual==="gargoyle" ? "#8a847a" : "#6b0f0f");
   if(u.hp<=0){
@@ -700,9 +767,11 @@ function step(dt){
       const d = s.queue[0];
       const spawnX = s.front + s.dir*(d.w/2+4);
       const blocked = s.units.some(u => Math.abs(u.x - spawnX) < (u.def.w+d.w)/2 + 2);
-      if(s.prodT < d.time) s.prodT += dt;
-      if(s.prodT >= d.time && !blocked){
+      const pt = prodTime(s, d);
+      if(s.prodT < pt) s.prodT += dt;
+      if(s.prodT >= pt && !blocked){
         const nu = makeUnit(d, spawnX);
+        if(s.res){ const a = 1 + 0.1*resL(s,"arm"); nu.maxHp = Math.round(nu.maxHp*a); nu.hp = nu.maxHp; nu.dm *= 1 + 0.1*resL(s,"wpn"); }
         const vetL = G.mode==="survival" && s===G.e ? G.waveLvl : G.mode==="siege" && s===G.e ? Math.min(4, Math.floor(G.t/170)) : 0;
         if(vetL){ const L = vetL; nu.lvl = L; nu.maxHp = Math.round(nu.maxHp*Math.pow(1.22,L)); nu.hp = nu.maxHp; nu.dm = Math.pow(1.18,L); sprite(d, L); }
         s.units.push(nu);
@@ -767,7 +836,7 @@ function step(dt){
       for(const u of o.units){ if(u.dead) continue; const dd = Math.abs(u.x-p.x); if(dd<=t.def.range && dd<bd){bd=dd;best=u;} }
       if(best){
         t.ang = Math.atan2((GY-best.def.h/2)-p.y, Math.abs(best.x-p.x));
-        if(t.cdT<=0){ t.cdT=t.def.cd; t.recoil=1; fire(best, t.def, s, p.x + s.dir*22, p.y-8); }
+        if(t.cdT<=0){ t.cdT=t.def.cd; t.recoil=1; fire(best, resL(s,"fort") ? Object.assign({}, t.def, {dmg: t.def.dmg*(1 + 0.12*resL(s,"fort"))}) : t.def, s, p.x + s.dir*22, p.y-8); }
       }
     }
   }
@@ -814,6 +883,7 @@ function step(dt){
     while(y < GY-140){ x += (Math.random()-0.5)*40; y += 14 + Math.random()*22; pts.push([x,y]); }
     G.bolt = {pts, t:0.3}; G.flashFx = 0.55; if(!G.demo) setTimeout(()=>sfx("thunder"), 250+Math.random()*700); }
   for(const r of G.rituals) r.t += dt; keep(G.rituals, r=>r.t<2.2);
+  if(G.evOn && !G.demo && !G.over) stepEvents(dt);
   if(G.events && G.events.length){ const due = G.events.filter(ev=>ev.t<=G.t); G.events = G.events.filter(ev=>ev.t>G.t); for(const ev of due) if(!G.over) ev.fn(); }
   if(G.mode==="survival" && !G.demo){
     G.waveT -= dt;
@@ -889,6 +959,7 @@ function ai(s){
       if(k >= 0 && (s.era*4 + k) > ws + 1 && freeSlot < 0){ sellTurret(s, wi); buyTurret(s, k); } }
   }
   if(A.special && underAttack && s.specialCd<=0 && o.units.filter(u => Math.abs(u.x - s.front) < 700).length >= 2) useSpecial(s);
+  if(A.units && !danger && s.units.length >= 2){ const r = RES[Math.floor(Math.random()*RES.length)]; if(resL(s,r.id) < RES_MAX && s.gold > resCost(s,r.id)*2.5) buyRes(s, r.id); }
   const reserveDef = defBusy;
   let guard = 0;
   while(A.units && s.queue.length < want && guard++ < 5 && !(reserveDef && !danger)){
@@ -3086,6 +3157,7 @@ function render(){
   LK = 0.35 + 0.65*(1-G.day.L);
   drawLights(E);
   LK = 1;
+  drawEventFx();
   ctx.font="800 14px system-ui,sans-serif"; ctx.textAlign="center"; ctx.lineWidth=3; ctx.strokeStyle="rgba(0,0,0,.7)";
   for(const t of G.texts){ ctx.globalAlpha=Math.min(1,t.life*1.5); ctx.strokeText(t.s,t.x,t.y); ctx.fillStyle=t.c; ctx.fillText(t.s,t.x,t.y); }
   ctx.globalAlpha=1;
@@ -3154,7 +3226,7 @@ function drawProdBars(){
   for(const s of [G.p, G.e]){
     if(!s.queue.length) continue;
     const d = s.queue[0], x = s.id===0 ? 150 : W-150, y = GY-92; if(!onScreen(x)) continue;
-    const pr = Math.min(1, s.prodT/d.time), rem = Math.max(0, d.time - s.prodT);
+    const pt = prodTime(s, d), pr = Math.min(1, s.prodT/pt), rem = Math.max(0, pt - s.prodT);
     ctx.fillStyle = "rgba(8,6,6,.78)"; rr(x-30, y-9, 60, 17, 5); ctx.fill();
     ctx.strokeStyle = s.team; ctx.lineWidth = 1; ctx.stroke();
     ctx.fillStyle = mix(s.team,"#000000",0.35); rr(x-27, y+3, 54*pr, 3, 1.5); ctx.fill();
@@ -3323,7 +3395,9 @@ function buildButtons(){
   longPress(sb, ()=>`<b>Nouvel emplacement</b><div>Ajoute un étage de tourelle à ta base (4 max).</div>`);
   const sl = document.createElement("button"); sl.className="btn txt"; sl.id="sell"; sl.innerHTML=`<b>$</b><span>Vendre</span>`;
   sl.onclick = ()=>{ G.sellMode=!G.sellMode; if(G.sellMode){ flash("Touche une de tes tourelles pour la vendre (50 %)"); G.camTarget = 0; } };
-  tg.append(sb, sl);
+  const rb = document.createElement("button"); rb.className="btn txt"; rb.id="resBtn"; rb.innerHTML=`<b>⚗</b><span>Rech.</span>`;
+  rb.onclick = menuResearch; longPress(rb, ()=>`<b>Recherches</b><div>Blindage, armement, fortification, logistique, mysticisme.</div>`);
+  tg.append(sb, rb, sl);
   $("spIco").textContent = FAC[G.p.fac].ico || ERAS[e].ico;
   $("special").title = specialName(G.p);
 }
@@ -3351,8 +3425,8 @@ function refreshHud(){
   $("sell").classList.toggle("on", G.sellMode);
   $("sell").disabled = !p.turrets.some(Boolean);
   let h = "", tot = 0;
-  for(let i=0;i<p.queue.length;i++){ const d = p.queue[i]; const rem = i===0 ? Math.max(0, d.time - p.prodT) : d.time; tot += rem;
-    if(i===0){ const pr = Math.min(100, p.prodT/d.time*100); h += `<div class="qi q0"><span>${d.k+1}</span><b>${rem.toFixed(1)}s</b><i style="width:${pr.toFixed(0)}%"></i></div>`; }
+  for(let i=0;i<p.queue.length;i++){ const d = p.queue[i]; const rem = i===0 ? Math.max(0, prodTime(p,d) - p.prodT) : prodTime(p,d); tot += rem;
+    if(i===0){ const pr = Math.min(100, p.prodT/prodTime(p,d)*100); h += `<div class="qi q0"><span>${d.k+1}</span><b>${rem.toFixed(1)}s</b><i style="width:${pr.toFixed(0)}%"></i></div>`; }
     else h += `<div class="qi" title="${d.time}s">${d.k+1}</div>`; }
   if(p.queue.length>1) h += `<div class="qi tot">Σ ${tot.toFixed(0)}s</div>`;
   setHTML("queue", h);
@@ -3596,6 +3670,7 @@ function menuSettings(){
       <div class="info" style="margin-top:4px">Économie : 30 images/s, idéal pour la batterie · Haute : 60 images/s, halo lumineux</div></div>
     <div><div class="lbl">Style graphique</div><div class="seg"><button class="${PIXEL?"on":""}" onclick="setPixel(true)">Pixel art gothique</button><button class="${!PIXEL?"on":""}" onclick="setPixel(false)">Lisse</button></div></div>
     <div><div class="lbl">Auto attaque spéciale (tous les modes · se lance dès qu'elle est prête)</div>${autoSpecRow(loadJSON("fdt_autospec", false))}</div>
+    <div><div class="lbl">Événements du champ de bataille (lune, éclipse, orage, météores…)</div><div class="seg"><button class="${loadJSON("fdt_events",true)?"on":""}" onclick="saveJSON('fdt_events',true);menuSettings()">Activés</button><button class="${!loadJSON("fdt_events",true)?"on":""}" onclick="saveJSON('fdt_events',false);menuSettings()">Désactivés</button></div></div>
     <div><div class="lbl">Son</div><div class="seg"><button class="snd ${SFX.on?"on":""}" onclick="setSound(true)">Activé</button><button class="snd ${!SFX.on?"on":""}" onclick="setSound(false)">Coupé</button></div></div>
     <div><div class="lbl">Intro Rubyx Studio au démarrage</div><div class="seg"><button class="itr ${intro?"on":""}" onclick="saveJSON('fdt_intro',true);menuSettings()">Oui</button><button class="itr ${!intro?"on":""}" onclick="saveJSON('fdt_intro',false);menuSettings()">Non</button></div></div>
   </div>`, "full");
