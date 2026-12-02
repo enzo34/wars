@@ -135,7 +135,8 @@
   .mcard.hot{border-color:#ede3cc;background:#262a44}
   .setup{flex:1;display:flex;flex-direction:column;gap:clamp(6px,1.8vh,12px);min-height:0}
   .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.14em;color:var(--mut);font-weight:700;margin-bottom:4px}
-  .rgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .rgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+  .rgrid .rcard{padding:5px 6px;gap:5px} .rgrid .rcard canvas{width:46px;height:36px} .rgrid .rcard small{font-size:9.5px}
   .rcard{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:6px;border:2px solid #3e4466;background:#1c1f33;text-align:left}
   .rcard canvas{width:56px;height:42px;flex:none}
   .rcard b{display:block;font-family:Georgia,serif;font-size:14px} .rcard small{color:var(--mut);font-size:10.5px;font-weight:500}
@@ -330,6 +331,14 @@ const FAC = {
             ["Alpha","Grand Alpha","Roi des loups","Ancien de la meute","Wendigo","Wendigo des glaces","Dévoreur de lune","Père de la meute","Alpha stellaire"]],
      turrets:["Totem hurleur","Lance-épieux","Catapulte à crânes","Arbre-sentinelle"], suffix:["primitif","des steppes","des forêts","des montagnes","de la lune","des tranchées","d'acier","ancestral","stellaire"],
      special:["Chasse sauvage","Hurlement","Griffes lunaires","La Meute","Nuit du chasseur","Pleine lune","Ruée sauvage","Éclipse lunaire","Hurlement cosmique"]},
+  m:{name:"Machines", team:"#0d9488", light:"#5eead4", desc:"Engrenages, vapeur et acier vivant", icon:[3,3], ico:"⚙",
+     glow:["#fdba74","#fb923c","#f59e0b","#facc15","#fde047","#a3e635","#38bdf8","#22d3ee","#a78bfa"],
+     units:[["Golem d'argile","Automate de bronze","Chevalier mécanique","Automate à ressort","Grenadier à vapeur","Soldat cuirassé","Fantassin automate","Androïde d'assaut","Synthétique de combat"],
+            ["Golem lanceur","Archer de bronze","Arbalétrier à rouages","Arquebusier mécanique","Fusilier à vapeur","Mitrailleur à vapeur","Tireur électrique","Drone tireur","Sentinelle à plasma"],
+            ["Bélier de pierre","Taureau d'airain","Destrier mécanique","Araignée à rouages","Cavalier à vapeur","Marcheur à vapeur","Chenillard électrique","Drone de combat","Essaim nanotech"],
+            ["Colosse de pierre","Titan de bronze","Golem de siège","Léviathan à rouages","Béhémoth à vapeur","Cuirassé terrestre","Tank automate","Méca titan","Mécha-dieu"]],
+     turrets:["Baliste automatique","Canon à rouages","Bobine Tesla","Foreuse de siège"], suffix:["de pierre","de bronze","médiéval","à ressorts","à vapeur","de fer","électrique","cybernétique","quantique"],
+     special:["Éboulement","Feu d'Héphaïstos","Pluie de boulons","Engrenage infernal","Surpression","Barrage de vapeur","Orage électrique","Frappe de drones","Singularité"]},
 };
 const facSize = (fac, era) => fac==="c" ? crSize(era) : fac==="v" || fac==="w" ? 0.9 + era*0.055 : 1;
 const glowOf = (fac, era) => fac==="c" ? CRE.glow[era] : FAC[fac].glow ? FAC[fac].glow[era] : "#fde68a";
@@ -367,7 +376,7 @@ function unitDef(era, k, fac="h"){
   } else {
     d.visual = k<2 ? "foot" : k===2 ? (era>=6?"jeep":era===5?"flame":"mount") : era<=1 ? "beast" : era===2 ? "ram" : era===3 ? "wagon" : era===4 ? "cannon" : "tank";
     d.proj = k===1 ? (era===0?"stone":era===1?"arrow":era===2?"bolt":"bullet") : k===2 ? (era>=6?"bullet":era===5?"flame":null) : k===3 && era>=4 ? "shell" : null;
-    d.name = ERAS[era].units[k];
+    d.name = fac==="m" ? FAC.m.units[k][era] : ERAS[era].units[k];
   }
   d.w = {foot:20, mount:36, flame:24, beast:64, ram:58, wagon:60, cannon:46, tank:68, jeep:54, deep:20, eye:24, hound:40, shoggoth:62, spawn:62,
          ghoul:22, vamp:20, bat:44, gargoyle:48, wolf:40, shaman:20, werewolf:30, alpha:50}[d.visual];
@@ -414,8 +423,8 @@ function audio(){
 // ---------- musique générative : époque, race et intensité du combat ----------
 const MUSIC = {on:true, gain:null, nextT:0, step:0, timer:null, bar:0};
 try{ MUSIC.on = localStorage.getItem("fdt_music")!=="0"; }catch(e){}
-const MODES_SC = {h:[0,2,3,5,7,8,10], c:[0,1,3,5,6,8,10], v:[0,2,3,5,7,8,11], w:[0,2,3,5,7,9,10]};   // éolien, locrien, mineur harmonique, dorien
-const PROG = {h:[0,5,3,4], c:[0,1,0,6], v:[0,5,1,4], w:[0,6,5,3]};
+const MODES_SC = {m:[0,2,4,6,7,9,11], h:[0,2,3,5,7,8,10], c:[0,1,3,5,6,8,10], v:[0,2,3,5,7,8,11], w:[0,2,3,5,7,9,10]};   // éolien, locrien, mineur harmonique, dorien
+const PROG = {m:[0,4,5,1], h:[0,5,3,4], c:[0,1,0,6], v:[0,5,1,4], w:[0,6,5,3]};
 function startMusic(){
   if(!MUSIC.on || MUSIC.timer) return; const a = audio(); if(!a) return;
   MUSIC.gain = a.createGain(); MUSIC.gain.gain.value = 0;
@@ -512,6 +521,8 @@ const BOSS = {
        {k:0, name:"La Bête du Gévaudan", sc:2.4}, {k:3, name:"Le Wendigo Affamé", sc:1.2}, {k:2, name:"Le Loup d'Acier", sc:1.8}, {k:3, name:"Le Dévoreur de Lune", sc:1.15}, {k:3, name:"Fenrir, l'Avaleur d'Astres", sc:1.15} ],
   h: [ {k:3, name:"Grokh, le Mammouth-Roi", sc:1.55}, {k:3, name:"Le Polémarque d'Airain", sc:1.5}, {k:0, name:"Le Chevalier Noir", sc:2.3}, {k:2, name:"Le Grand Cuirassier", sc:1.9},
        {k:2, name:"Le Maréchal de Fer", sc:1.9}, {k:3, name:"Le Béhémoth des Tranchées", sc:1.55}, {k:3, name:"Le Char Spectral", sc:1.5}, {k:3, name:"Le Titan d'Acier", sc:1.55}, {k:3, name:"Le Colosse Orbital", sc:1.5} ],
+  m: [ {k:3, name:"Le Premier Colosse", sc:1.25}, {k:3, name:"Talos d'Airain", sc:1.25}, {k:0, name:"Le Chevalier sans Âme", sc:2.3}, {k:3, name:"La Grande Horloge", sc:1.2},
+       {k:3, name:"Le Béhémoth de Fonte", sc:1.25}, {k:2, name:"Le Marcheur d'Acier", sc:1.8}, {k:3, name:"Le Cuirassé Rouge", sc:1.3}, {k:3, name:"L'Intelligence Primordiale", sc:1.3}, {k:3, name:"Le Mécha-Dieu", sc:1.2} ],
   c: [ {k:3, name:"La Mère Larve", sc:1.22}, {k:3, name:"Le Kraken des Marais", sc:1.22}, {k:2, name:"La Bête des Cryptes", sc:1.9}, {k:3, name:"Le Colosse Abyssal", sc:1.2},
        {k:0, name:"Le Prince des Profonds", sc:2.4}, {k:1, name:"L'Œil du Gouffre", sc:2.4}, {k:2, name:"Le Shoggoth Primordial", sc:1.6}, {k:3, name:"Le Grand Ancien", sc:1.15}, {k:3, name:"Le Dieu Aveugle du Vide", sc:1.15} ],
 };
@@ -643,6 +654,7 @@ const EVT = [
   {id:"moon",    fac:"w", ic:"🌕", name:"Pleine lune",       desc:"les loups-garous frappent 30 % plus fort", col:"#bfdbfe", a:0.10},
   {id:"eclipse", fac:"v", ic:"🌑", name:"Éclipse",           desc:"les vampires frappent 30 % plus fort",     col:"#450a0a", a:0.30},
   {id:"mist",    fac:"c", ic:"🌫", name:"Brume abyssale",    desc:"les créatures frappent 30 % plus fort",    col:"#14532d", a:0.20},
+  {id:"surge",   fac:"m", ic:"⚡", name:"Surtension",        desc:"les machines frappent 30 % plus fort",     col:"#0e7490", a:0.14},
   {id:"rally",   fac:"h", ic:"📯", name:"Cri de ralliement", desc:"les humains frappent 30 % plus fort",      col:"#f59e0b", a:0.08},
   {id:"storm",   fac:null, ic:"⚡", name:"Orage",            desc:"la foudre frappe au hasard",               col:"#1e1b4b", a:0.22},
   {id:"meteor",  fac:null, ic:"☄", name:"Pluie de météores", desc:"des météores s'écrasent sur le champ",     col:"#7c2d12", a:0.12}];
@@ -1281,6 +1293,17 @@ function drawAmbient(E, sil){
         if(night > 0.3){ for(let j=0;j<2;j++){ const blink = Math.sin(t*0.7+i*5+j*2) > -0.85 ? 1 : 0, ex = x+60+j*38+hash(i+j)*20, ey = GY-26-j*6;
           ctx.globalAlpha = blink*(night-0.3)*1.3; ctx.fillStyle = "#fde047"; ctx.fillRect(ex, ey, 2.4, 1.6); ctx.fillRect(ex+6, ey, 2.4, 1.6); } ctx.globalAlpha = 1; }
       }
+    } else if(f==="m"){
+      if(k===0){ // tour à engrenages qui tournent
+        const h = 80+r*40; ctx.fillStyle = sil; ctx.fillRect(x-9, y-h, 18, h+12); ctx.fillRect(x-14, y-h-6, 28, 8);
+        const gear = (gx, gy, R, n, a) => { ctx.beginPath(); for(let j=0;j<n*2;j++){ const an = a + j*Math.PI/n, rr2 = j%2 ? R : R*1.28; ctx.lineTo(gx+Math.cos(an)*rr2, gy+Math.sin(an)*rr2); } ctx.closePath(); ctx.fill(); };
+        gear(x+12, y-h*0.6, 13, 8, t*0.8+i); gear(x-15, y-h*0.35, 9, 6, -t*1.15+i);
+        const sp = Math.sin(t*9+i*3) > 0.85; if(sp){ ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = 0.8; ctx.drawImage(glow("#38bdf8"), x-12, y-h-18, 24, 24); ctx.strokeStyle = "#a5f3fc"; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(x, y-h-6); ctx.lineTo(x+6, y-h-14); ctx.lineTo(x-2, y-h-20); ctx.stroke(); ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1; }
+      } else { // cheminée d'usine et jets de vapeur
+        const h = 60+r*50; ctx.fillStyle = sil; ctx.beginPath(); ctx.moveTo(x-10,y+12); ctx.lineTo(x-7,y-h); ctx.lineTo(x+7,y-h); ctx.lineTo(x+10,y+12); ctx.closePath(); ctx.fill();
+        for(let j=0;j<8;j++){ const u = ((t*0.18 + j/8 + r) % 1), px = x + u*30 + Math.sin(t+j)*5, py = y - h - u*120, rad = 5 + u*22;
+          ctx.globalAlpha = 0.32*(1-u); ctx.fillStyle = mix(sil,"#cbd5e1",0.5); ctx.beginPath(); ctx.arc(px, py, rad, 0, Math.PI*2); ctx.fill(); }
+        ctx.globalAlpha = 1; }
     } else { // humains : bannière qui claque au vent, colonne de fumée, corbeaux
       if(k===0){ const h = 70+r*30, col = f===G.p.fac && wx < mid ? FAC[G.p.fac].team : FAC[G.e.fac].team;
         ctx.fillStyle = sil; ctx.fillRect(x-1.5, y-h, 3, h+12);
@@ -1516,6 +1539,10 @@ function groundRelic(f, x, i){
     const peck = Math.max(0, Math.sin(t*3+i*2)); ctx.fillStyle = ink; ctx.save(); ctx.translate(-4,-4);
     ctx.beginPath(); ctx.ellipse(0,-6,6,4,-0.2,0,Math.PI*2); ctx.fill(); ctx.fillRect(-1,-3,1.5,4); ctx.fillRect(2,-3,1.5,4);
     ctx.translate(5,-8); ctx.rotate(peck*0.8); ctx.beginPath(); ctx.arc(0,0,2.8,0,Math.PI*2); ctx.fill(); ctx.beginPath(); ctx.moveTo(2,-1); ctx.lineTo(7,1); ctx.lineTo(2,1.5); ctx.fill(); ctx.restore(); }
+  else if(f==="m"){ // engrenage brisé à moitié enterré, étincelles
+    ctx.fillStyle = "#2a2622"; ctx.beginPath(); for(let j=0;j<16;j++){ const an = Math.PI + j*Math.PI/15, rr2 = j%2 ? 13 : 16; ctx.lineTo(Math.cos(an)*rr2, Math.sin(an)*rr2); } ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#14110f"; ctx.beginPath(); ctx.arc(0, 0, 5, Math.PI, 0); ctx.fill();
+    if(Math.sin(t*7+i*2) > 0.8){ ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = "#fde68a"; for(let j=0;j<4;j++) ctx.fillRect(-4+Math.random()*8, -10-Math.random()*10, 1.5, 1.5); } }
   else { // armes plantées et étendard déchiré
     ctx.strokeStyle = ink; ctx.lineCap = "round"; ctx.lineWidth = 2.2;
     for(const [dx,a,l] of [[-12,-0.25,28],[-2,0.15,34],[9,-0.1,24]]){ ctx.beginPath(); ctx.moveTo(dx,0); ctx.lineTo(dx+Math.sin(a)*l, -Math.cos(a)*l); ctx.stroke(); }
@@ -3338,7 +3365,7 @@ function drawLights(E){
     else if(s.fac==="w"){ light(bx(170), GY-14, 70*fl, "#f97316", 0.6); ctx.globalAlpha = 0.9; ctx.fillStyle = "#fde68a"; circ(bx(170), GY-16+Math.sin(G.t*18)*1.2, 3); ctx.fill(); }
     else if(s.fac==="h" && s.era===0) light(bx(150), GY-12, 70*fl, "#f97316", 0.6);
     else if(s.fac==="h" && s.era<=4){ for(const lx of [128,192]){ light(bx(lx), GY-72, 38*fl, "#fb923c", 0.55); ctx.globalAlpha=0.9; ctx.fillStyle="#fde68a"; circ(bx(lx), GY-74+Math.sin(G.t*20+lx)*1, 2.4); ctx.fill(); } }
-    else if(s.fac==="h") for(const [lx,ly] of [[60,140],[100,110],[150,80]]) light(bx(lx), GY-ly, 30, s.era===7?"#67e8f9":"#fef3c7", 0.25);
+    else if(s.fac==="h" || s.fac==="m") for(const [lx,ly] of [[60,140],[100,110],[150,80]]) light(bx(lx), GY-ly, 30, s.era===7?"#67e8f9":"#fef3c7", 0.25);
     if(s.fac==="c"){ // sceau occulte sur la base adverse
       const pulse = 0.6+0.4*Math.sin(G.t*2), cx = bx(52), cy = GY-62;
       light(cx, cy, 70, "#a855f7", 0.45*pulse);
@@ -3615,6 +3642,7 @@ const TRAITS = {
   c:["Horreurs tentaculaires","Bile et rayons d'énergie","Le Shoggoth, le Grand Ancien…"],
   v:["Sang lancé à distance","Gargouilles et chauves-souris","La Comtesse, le Prince des Ténèbres…"],
   w:["Meute rapide et féroce","Wendigos aux âges tardifs","La Bête du Gévaudan, le Dévoreur…"],
+  m:["Automates et golems","Bobines Tesla et foreuses","Talos d'Airain, le Mécha-Dieu…"],
 };
 const MODES = {
   conquest:{e:"⚔", name:"Conquête", desc:"Détruis la base adverse en traversant les 9 époques. Pas de boss : une guerre pure, époque après époque."},
@@ -3729,7 +3757,7 @@ const STORY = [
   "L'acier, l'électronique et la peur. Le monde moderne croyait avoir chassé ses démons. Il n'a fait que les nourrir.",
   "La Terre n'est plus qu'un champ de ruines sous des planètes inconnues. La guerre des âges s'achève ici, entre les étoiles. Une dernière bataille."];
 const EPILOGUE = "Le dernier bastion est tombé. Les âges se referment derrière toi comme les pages d'un livre noir. Mais dans le silence des étoiles, quelque chose a entendu le vacarme… et il s'est retourné.";
-const STORY_HERO = {h:"Toi, chef des hommes", c:"Toi, prêtre du Dormeur", v:"Toi, seigneur de la nuit", w:"Toi, alpha de la meute"};
+const STORY_HERO = {h:"Toi, chef des hommes", c:"Toi, prêtre du Dormeur", v:"Toi, seigneur de la nuit", w:"Toi, alpha de la meute", m:"Toi, architecte de la machine"};
 function storyScreen(i, start){
   const era = Math.min(i, LAST_ERA), bg = window.BGDATA && BGDATA[era] ? `background:linear-gradient(90deg,rgba(8,6,5,.92) 0%,rgba(8,6,5,.75) 50%,rgba(8,6,5,.35) 100%),url(${BGDATA[era]}) center/cover` : "";
   const last = i >= MISSIONS.length, txt = last ? EPILOGUE : STORY[i];
@@ -3799,6 +3827,7 @@ const ACH = [
   {id:"racec",  ic:"🐙", name:"Voix des abysses",    desc:"Gagne avec les Créatures.",                  ok:()=>st("win_c")>=1},
   {id:"racev",  ic:"🦇", name:"Sang noble",          desc:"Gagne avec les Vampires.",                   ok:()=>st("win_v")>=1},
   {id:"racew",  ic:"🐺", name:"Chef de meute",       desc:"Gagne avec les Loups-garous.",               ok:()=>st("win_w")>=1},
+  {id:"racem",  ic:"⚙", name:"Grand architecte",    desc:"Gagne avec les Machines.",                   ok:()=>st("win_m")>=1},
   {id:"future", ic:"🛰", name:"Au-delà du temps",    desc:"Atteins l'époque du Futur.",                 ok:()=>st("future")>=1},
   {id:"surv10", ic:"🌀", name:"Survivant",           desc:"Atteins la vague 10 en Survie.",             ok:()=>loadJSON("fdt_surv",0)>=10},
   {id:"surv25", ic:"🌀", name:"Gardien de la faille", desc:"Atteins la vague 25 en Survie.",            ok:()=>loadJSON("fdt_surv",0)>=25},
@@ -3808,8 +3837,8 @@ const ACH = [
   {id:"k1000",  ic:"💀", name:"Moissonneur",         desc:"Tue 1 000 unités ennemies.",                 ok:()=>st("kills")>=1000},
   {id:"k10000", ic:"💀", name:"Apocalypse",          desc:"Tue 10 000 unités ennemies.",                ok:()=>st("kills")>=10000},
   {id:"res5",   ic:"⚗", name:"Savant",              desc:"Monte une recherche au niveau 5.",           ok:()=>st("resMax")>=1},
-  {id:"best50", ic:"📖", name:"Naturaliste",         desc:"Découvre la moitié du bestiaire.",           ok:()=>Object.keys(SEEN).length >= N_ERAS*5*4/2},
-  {id:"bestAll",ic:"📖", name:"Encyclopédiste",      desc:"Découvre tout le bestiaire.",                ok:()=>Object.keys(SEEN).length >= N_ERAS*5*4},
+  {id:"best50", ic:"📖", name:"Naturaliste",         desc:"Découvre la moitié du bestiaire.",           ok:()=>Object.keys(SEEN).length >= N_ERAS*5*Object.keys(FAC).length/2},
+  {id:"bestAll",ic:"📖", name:"Encyclopédiste",      desc:"Découvre tout le bestiaire.",                ok:()=>Object.keys(SEEN).length >= N_ERAS*5*Object.keys(FAC).length},
   {id:"ev6",    ic:"🌕", name:"Témoin des présages", desc:"Vis 6 événements différents.",               ok:()=>Object.keys(loadJSON("fdt_evseen",{})).length>=6},
   {id:"camp",   ic:"📜", name:"Chroniqueur",         desc:"Termine la campagne avec une race.",         ok:()=>Object.keys(FAC).some(f=>loadJSON("fdt_camp_"+f,[]).filter(Boolean).length>=MISSIONS.length)},
   {id:"stars",  ic:"⭐", name:"Perfection",          desc:"Obtiens toutes les étoiles de la campagne avec une race.", ok:()=>Object.keys(FAC).some(f=>campStars(f)>=MISSIONS.length*3)},
@@ -3847,6 +3876,7 @@ const LORE = {
   h:["Le gros de l'armée : ils tiennent la ligne et tombent les premiers.","Ils frappent de loin, à l'abri derrière les lignes.","Cavalerie et machines rapides : ils percent les rangs adverses.","L'arme lourde de l'époque, lente mais dévastatrice."],
   c:["Ils sortent des eaux noires en rampant, affamés de chair.","Un œil qui ne se ferme jamais et qui crache l'acide.","Une chose à quatre pattes qui ne devrait pas exister.","Un rejeton colossal des profondeurs, adoré par les fous."],
   v:["Des serviteurs rongés par la faim, sans volonté propre.","La noblesse de la nuit, qui saigne ses ennemis à distance.","Des ailes de cuir qui obscurcissent la lune.","Des gardiens de pierre réveillés par le sang."],
+  m:["Des soldats qui ne dorment pas, ne mangent pas et n'ont pas peur.","Des tireurs infatigables, précis comme une horloge.","Des machines de guerre rapides, forgées pour percer les lignes.","Un colosse d'engrenages et de métal que rien n'arrête."],
   w:["La meute : rapide, cruelle, toujours en surnombre.","Ceux qui parlent à la lune et lancent ses malédictions.","L'homme a laissé la place à la bête.","Le chef de meute, une montagne de muscles et de crocs."]};
 let BEST_FAC = "h";
 function menuBestiary(f){
