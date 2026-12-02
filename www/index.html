@@ -280,8 +280,10 @@ function hash0(i){ const s = Math.sin(i*127.1+311.7)*43758.5453; return s - Math
 const XP_REQ = [1000, 3000, 7000, 15000, 32000, 68000, 140000, 290000];
 const SLOT_COST = [0, 800, 2500, 7000];
 const SPECIAL_CD = 45;
-const statMul = e => Math.pow(1.8, e);
-const costMul = e => Math.pow(1.75, e);
+// Futur (9e ère) : tout est multiplié par 10 par rapport à l'ère moderne (PV, dégâts, prix, revenus, temps)
+const FUT_ERA = 8, FUT_MUL = 10, futMul = e => e >= FUT_ERA ? FUT_MUL : 1, curve = (b, e) => Math.pow(b, Math.min(e, FUT_ERA-1)) * futMul(e);
+const statMul = e => curve(1.8, e);
+const costMul = e => curve(1.75, e);
 
 // Faction des Créatures (mêmes règles, autre bestiaire)
 const CRE = {
@@ -338,6 +340,7 @@ function unitDef(era, k, fac="h"){
   // Unité 4 : 12 s, puis 20 s à partir de l'époque 5
   if(k===3 && era>=4){ d.time=20; d.hp*=1.7; d.dmg*=1.6; d.cost*=1.6; d.range=220; d.splash=40; d.cd=2.2; d.speed=24; }
   const g = statMul(era), c = costMul(era);
+  d.time *= futMul(era);                     // temps de production ×10 au Futur
   d.hp = Math.round(d.hp*g); d.dmg = Math.round(d.dmg*g); d.cost = Math.round(d.cost*c);
   if(fac==="v"){
     d.visual = ["ghoul","vamp","bat","gargoyle"][k];
@@ -383,8 +386,8 @@ function turretDef(era,k,fac="h"){
 const CACHE = {};
 const UD = (e,k,f="h") => CACHE["u"+f+e+k] || (CACHE["u"+f+e+k] = unitDef(e,k,f));
 const TD = (e,k,f="h") => CACHE["t"+f+e+k] || (CACHE["t"+f+e+k] = turretDef(e,k,f));
-const baseMaxHp = e => Math.round(1500*Math.pow(1.7,e));
-const income = e => 1.5*Math.pow(1.6,e);
+const baseMaxHp = e => Math.round(1500*curve(1.7, e));
+const income = e => 1.5*curve(1.6, e);
 const hash = i => { const s = Math.sin(i*127.1+311.7)*43758.5453; return s - Math.floor(s); };
 
 // =====================================================================
@@ -560,7 +563,7 @@ function evolve(s){
 }
 function useSpecial(s){
   if(s.specialCd>0) return;
-  s.specialCd = SPECIAL_CD * G.specMul * (s.specMul||1);
+  s.specialCd = s.specialMax = SPECIAL_CD * G.specMul * (s.specMul||1) * futMul(s.era);
   const o = opp(s), e = s.era, rain = e===1 && s.fac==="h", n = rain ? 26 : 16, dmg = Math.round(70*statMul(e)*(rain?0.65:1));
   for(let i=0;i<n;i++){
     let x;
@@ -3337,7 +3340,7 @@ function refreshHud(){
   $("era").innerHTML = `<small>${p.era+1}/${N_ERAS}</small>${ERAS[p.era].name}`;
   { const D = dayInfo(), hh = Math.floor(D.m/60), mm = Math.floor(D.m%60); $("clock").textContent = (D.L>0.5 ? "☀ " : D.dusk>0.3 ? "🌅 " : "🌙 ") + String(hh).padStart(2,"0")+":"+String(mm).padStart(2,"0"); }
   $("evolve").classList.toggle("show", canEvolve(p));
-  const sp = $("special"); sp.style.setProperty("--p", (100 - p.specialCd/SPECIAL_CD*100)+"%"); sp.classList.toggle("ready", p.specialCd<=0);
+  const sp = $("special"); sp.style.setProperty("--p", (100 - p.specialCd/(p.specialMax||SPECIAL_CD)*100)+"%"); sp.classList.toggle("ready", p.specialCd<=0);
   for(let k=0;k<4;k++){
     const ub=$("u"+k), tb=$("t"+k); if(!ub) continue;
     ub.disabled = !canQueue(p,k);
