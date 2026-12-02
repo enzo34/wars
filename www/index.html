@@ -1692,7 +1692,7 @@ function loadSet(D, OUT, after){ D = D || {}; for(const k in D){ const im = new 
 loadSet(window.BASEDATA, BASEIMG, () => { for(const s of (window.__G ? [__G.p, __G.e] : [])) if(s && s.__bc) s.__bc.t = -1; });
 loadSet(window.PROPDATA, PROPIMG);
 function baseImg(s){ return BASEIMG[s.fac==="h" || !s.fac ? "h"+s.era : s.fac+(s.era<4?0:1)]; }
-function turImg(d){ const f = d.fac || "h"; if(f!=="h") return TURIMG[f+(d.era<4?0:1)+"_"+d.k]; for(let e=d.era; e>=Math.max(0,d.era-1); e--){ const t = TURIMG["h"+e+"_"+d.k]; if(t) return t; } }
+function turImg(d){ const f = d.fac || "h"; if(f!=="h"){ const g = d.era<4?0:1; return TURIMG[f+g+"_"+d.k] || TURIMG[f+(1-g)+"_"+d.k]; } for(let e=d.era; e>=Math.max(0,d.era-1); e--){ const t = TURIMG["h"+e+"_"+d.k]; if(t) return t; } }
 function drawTurretBody(d, team, ang, recoil=0){
   const ti = turImg(d);
   if(ti){ const sc = Math.min(46/ti.h, 64/ti.w) * (1 + d.k*0.05), a = Math.max(-0.7, Math.min(0.9, ang))*0.2;
@@ -1883,7 +1883,10 @@ function rigShade(im, col, a){ const c = document.createElement("canvas"); c.wid
     for(const n in r.parts){ const im = new Image();
       im.onload = () => { if(--left===0){ for(const f of ["farThigh","farShin","farArm"]) if(img[f]) img[f+"_d"] = rigShade(img[f], "#05060a", 0.42); RIGS[key] = {...r, img, tint:{}}; RIG_PENDING--; SPR = {}; if(!RIG_PENDING){ try{ if(window.__G && __G.p) buildButtons(); }catch(e){} } } };
       im.src = r.parts[n].src; img[n] = im; } } })();
-function rigOf(d){ return d.boss ? null : RIGS[d.fac+d.era+"_"+d.k] || null; }
+function rigOf(d){
+  if(d.boss) return null; const r = RIGS[d.fac+d.era+"_"+d.k]; if(r || d.fac!=="m") return r || null;
+  for(let o=1;o<N_ERAS;o++) for(const e of [d.era-o, d.era+o]){ const r2 = RIGS["m"+e+"_"+d.k]; if(r2) return r2; }   // Machines : illustration de l'époque la plus proche
+  return null; }
 const RIG_SWORD = {};
 function rigSword(len){ // épée longue réaliste, dessinée une fois
   if(RIG_SWORD[len]) return RIG_SWORD[len];
