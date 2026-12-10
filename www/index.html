@@ -996,7 +996,6 @@ function step(dt){
       G.waveLvl = Math.min(4, Math.floor(G.wave/5));
       let wcost = 0;
       for(let i=0;i<n;i++){ const r = Math.random(), k = r < w3 ? 3 : r < w3+0.2 ? 2 : r < w3+0.52 ? 1 : 0, d = UD(e.era,k,e.fac); wcost += d.cost; e.queue.push(Object.assign({}, d, {time:0.45})); }
-      e.xp += wcost * 0.9;      // la faille apprend de chaque vague : l'ennemi évolue quand il a assez d'XP
       if(G.wave % 5 === 0) later(2.5, ()=>spawnBoss(G.e));
       flash("Vague "+G.wave+(G.wave%5===0 ? " · un boss approche !" : "")); sfx("special"); }
   }
