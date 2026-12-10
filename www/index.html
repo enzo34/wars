@@ -558,13 +558,20 @@ const MISSIONS = [
   {t:"Au-delà des Étoiles", d:"La guerre a quitté la Terre. Prends la citadelle orbitale ennemie."},
 ];
 // ---------- survie : sanctuaire de reliques (progression permanente, uniquement en Survie) ----------
+const gcost = (b, g) => l => Math.round(b*Math.pow(g, l) + l*2);       // prix qui grimpe à chaque niveau, sans plafond
 const UPG = [
-  {id:"gold", name:"Trésor", desc:"+10 % d'or par niveau", max:5, cost:l=>3+l*3},
-  {id:"start", name:"Héritage", desc:"+150 or de départ par niveau", max:5, cost:l=>2+l*2},
-  {id:"hp", name:"Bastion", desc:"+10 % de PV de base par niveau", max:5, cost:l=>3+l*3},
-  {id:"xp", name:"Savoir", desc:"+8 % d'XP par niveau", max:5, cost:l=>3+l*3},
-  {id:"spec", name:"Rituel", desc:"Attaque spéciale −8 % de recharge par niveau", max:5, cost:l=>4+l*3},
-  {id:"tower", name:"Avant-poste", desc:"Commence avec une tourelle", max:1, cost:l=>10},
+  {id:"uhp",   ic:"🛡", name:"Vigueur",      desc:"+6 % de PV pour tes unités",            max:Infinity, cost:gcost(3,1.2)},
+  {id:"udmg",  ic:"⚔", name:"Fureur",       desc:"+6 % de dégâts pour tes unités",        max:Infinity, cost:gcost(3,1.2)},
+  {id:"tdmg",  ic:"🏹", name:"Artillerie",   desc:"+8 % de dégâts des tourelles",          max:Infinity, cost:gcost(3,1.2)},
+  {id:"hp",    ic:"🏰", name:"Bastion",      desc:"+10 % de PV de la base",                max:Infinity, cost:gcost(3,1.2)},
+  {id:"prod",  ic:"⚙", name:"Forges",       desc:"+6 % de vitesse de production",         max:Infinity, cost:gcost(4,1.22)},
+  {id:"gold",  ic:"●", name:"Trésor",       desc:"+8 % d'or",                             max:Infinity, cost:gcost(3,1.2)},
+  {id:"start", ic:"💰", name:"Héritage",     desc:"+200 or de départ",                     max:Infinity, cost:gcost(2,1.22)},
+  {id:"xp",    ic:"✦", name:"Savoir",       desc:"+6 % d'XP",                             max:Infinity, cost:gcost(3,1.2)},
+  {id:"spec",  ic:"☄", name:"Rituel",       desc:"+7 % de vitesse de recharge de l'attaque spéciale", max:Infinity, cost:gcost(4,1.22)},
+  {id:"relic", ic:"◆", name:"Pèlerin",      desc:"+5 % de reliques gagnées",              max:Infinity, cost:gcost(6,1.25)},
+  {id:"tower", ic:"🗼", name:"Avant-poste",  desc:"Commence avec une tourelle de plus (4 max)", max:4, cost:l=>10+l*15},
+  {id:"era",   ic:"⏳", name:"Savoir ancien", desc:"Commence une époque plus loin (3 max)", max:3, cost:l=>[25,60,140][l]},
 ];
 function loadJSON(k, def){ try{ return JSON.parse(localStorage.getItem(k)||"null") ?? def; }catch(e){ return def; } }
 function saveJSON(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
@@ -572,7 +579,7 @@ const relics = () => loadJSON("fdt_relics", 0), upg = () => loadJSON("fdt_upg", 
 const DIFF = {facile:{mul:0.75,think:1.4,label:"Facile"}, normal:{mul:1,think:1,label:"Normal"}, difficile:{mul:1.35,think:0.7,label:"Difficile"}};
 function newSide(id, fac){
   return {id, dir:id===0?1:-1, front:id===0?PB:EB, gold:175, xp:0, era:0, hp:baseMaxHp(0), maxHp:baseMaxHp(0),
-    queue:[], prodT:0, units:[], turrets:[null,null,null,null], slots:1, specialCd:12, auto:false, think:0,
+    queue:[], stock:[], prodT:0, units:[], turrets:[null,null,null,null], slots:1, specialCd:12, auto:false, think:0,
     fac, team: id===0 && bannerCol() ? bannerCol() : FAC[fac].team, teamLight:FAC[fac].light};
 }
 function newGame(diff, demo=false, fac="h", opts={}){
@@ -586,9 +593,13 @@ function newGame(diff, demo=false, fac="h", opts={}){
     if(G.mod==="titans") for(const sd of [G.p, G.e]){ sd.era = 2; sd.maxHp = baseMaxHp(2); sd.hp = sd.maxHp; sd.gold = Math.round(260*costMul(2)); sd.xp = XP_REQ[1]; }
     if(G.mod==="noturret") G.noTurrets = true; if(G.mod==="frozen") G.noEvolve = true; if(G.mod==="poor") G.rewardMul = 0.5; if(G.mod==="fury"){ G.dmgMul = 1.5; G.specMul = 0.5; } }
   if(M==="survival"){ G.e.auto = false; const U = upg(); G.survBest0 = loadJSON("fdt_surv", 0);
-    G.p.goldMul = 1 + 0.1*(U.gold||0); G.p.xpMul = 1 + 0.08*(U.xp||0); G.p.specMul = 1 - 0.08*(U.spec||0);
-    G.p.gold += 150*(U.start||0); G.p.maxHp = Math.round(G.p.maxHp*(1+0.1*(U.hp||0))); G.p.hp = G.p.maxHp; G.p.hpMul = 1+0.1*(U.hp||0);
-    if(U.tower) G.p.turrets[0] = {def:TD(0,1,G.p.fac), cdT:0, ang:0, recoil:0};
+    const L = id => U[id]||0, P = G.p, e0 = Math.min(L("era"), 3);
+    if(e0){ P.era = e0; P.xp = XP_REQ[e0-1]; P.maxHp = baseMaxHp(e0); P.gold = Math.round(175*costMul(e0)); }
+    P.goldMul = 1 + 0.08*L("gold"); P.xpMul = 1 + 0.06*L("xp"); P.specMul = 1/(1 + 0.07*L("spec"));
+    P.uHp = 1 + 0.06*L("uhp"); P.uDm = 1 + 0.06*L("udmg"); P.tDm = 1 + 0.08*L("tdmg"); P.prodMul = 1 + 0.06*L("prod");
+    P.gold += 200*L("start")*costMul(e0); P.hpMul = 1 + 0.1*L("hp"); P.maxHp = Math.round(P.maxHp*P.hpMul); P.hp = P.maxHp;
+    G.relicUpg = 1 + 0.05*L("relic");
+    for(let i=0;i<Math.min(4, L("tower"));i++){ P.slots = Math.max(P.slots, i+1); P.turrets[i] = {def:TD(e0, Math.min(i,3), P.fac), cdT:0, ang:0, recoil:0}; }
     G.e.slots = 0;
     const C = survCfg(); G.p.assist = {evolve:C.evolve, special:C.special, turrets:C.turrets, units:C.units}; G.p.think = 0.5;
     G.waveGap = C.pace; G.waveT = Math.min(15, C.pace); G.waveMul = SURV_DIFF[C.diff].mul; G.relicMul = SURV_DIFF[C.diff].relic; G.p.gold += C.gold;
@@ -628,25 +639,26 @@ function spawnBoss(s){
   sprite(d, 4);
   if(!G.demo){ flash((s===G.p ? "⚔ Ton boss entre en jeu : " : "☠ Boss ennemi : ")+d.name); sfx("special"); G.shake = 8; }
 }
-function canQueue(s,k){ return s.queue.length<5 && s.gold>=UD(s.era,k,s.fac).cost; }
+const QUEUE_MAX = 30;
+function canQueue(s,k){ return s.queue.length<QUEUE_MAX && s.gold>=UD(s.era,k,s.fac).cost; }
 // ---------- recherches (améliorations achetées pendant la partie, conservées d'une époque à l'autre) ----------
 const RES = [
   {id:"arm",  ic:"🛡", name:"Blindage",      desc:"+10 % de PV pour les nouvelles unités"},
   {id:"wpn",  ic:"⚔", name:"Armement",      desc:"+10 % de dégâts pour les nouvelles unités"},
   {id:"fort", ic:"🏰", name:"Fortification", desc:"+12 % de dégâts des tourelles"},
-  {id:"log",  ic:"⚙", name:"Logistique",    desc:"−8 % de temps de production"},
-  {id:"myst", ic:"✦", name:"Mysticisme",    desc:"−8 % de recharge de l'attaque spéciale"}];
-const RES_MAX = 5;
+  {id:"log",  ic:"⚙", name:"Logistique",    desc:"+8 % de vitesse de production"},
+  {id:"myst", ic:"✦", name:"Mysticisme",    desc:"+8 % de vitesse de recharge de l'attaque spéciale"}];
+const RES_MAX = Infinity;
 const resL = (s, id) => (s.res && s.res[id]) || 0;
-const resCost = (s, id) => Math.round(150*costMul(s.era)*Math.pow(1.6, resL(s,id)));
-const prodTime = (s, d) => d.time * (1 - 0.08*resL(s,"log"));
+const resCost = (s, id) => Math.round(150*costMul(s.era)*Math.pow(1.45, resL(s,id)));
+const prodTime = (s, d) => d.time / ((1 + 0.08*resL(s,"log")) * (s.prodMul||1));
 function buyRes(s, id){ const l = resL(s,id), c = resCost(s,id); if(l >= RES_MAX || s.gold < c) return false;
   s.gold -= c; (s.res || (s.res = {}))[id] = l+1; if(s===G.p){ sfx("build"); if(G.ach) achCheck(); } return true; }
 function menuResearch(){
   if(!G || G.over || G.demo) return; G.paused = true; $("pause").textContent = "▶";
   const cards = RES.map(r => { const l = resL(G.p, r.id), c = resCost(G.p, r.id), maxed = l >= RES_MAX;
-    return `<button class="up" ${maxed || G.p.gold < c ? "disabled" : ""} onclick="buyRes(G.p,'${r.id}');menuResearch()"><b>${r.ic} ${r.name} <span class="lv">${l}/${RES_MAX}</span></b>${r.desc}<br>${maxed ? "max" : "<span style='color:var(--gold)'>● "+fmtN(c)+"</span>"}</button>`; }).join("");
-  showOverlay(`<h1 class="title">RECHERCHES</h1><p class="sub">Or : <b style="color:var(--gold)">${fmtN(G.p.gold)}</b> · le prix suit l'époque en cours, les bonus restent acquis</p>
+    return `<button class="up" ${maxed || G.p.gold < c ? "disabled" : ""} onclick="buyRes(G.p,'${r.id}');menuResearch()"><b>${r.ic} ${r.name} <span class="lv">niv. ${l}</span></b>${r.desc}<br>${maxed ? "max" : "<span style='color:var(--gold)'>● "+fmtN(c)+"</span>"}</button>`; }).join("");
+  showOverlay(`<h1 class="title">RECHERCHES</h1><p class="sub">Or : <b style="color:var(--gold)">${fmtN(G.p.gold)}</b> · sans limite de niveau · le prix suit l'époque en cours, les bonus restent acquis</p>
     <div class="upg">${cards}</div><div class="row" style="margin-top:10px"><button class="big g" onclick="togglePause(false)">Reprendre</button></div>`);
 }
 // ---------- événements du champ de bataille ----------
@@ -716,7 +728,7 @@ function evolve(s){
 }
 function useSpecial(s){
   if(s.specialCd>0) return;
-  s.specialCd = s.specialMax = SPECIAL_CD * G.specMul * (s.specMul||1) * futMul(s.era) * (1 - 0.08*resL(s,"myst"));
+  s.specialCd = s.specialMax = SPECIAL_CD * G.specMul * (s.specMul||1) * futMul(s.era) / (1 + 0.08*resL(s,"myst"));
   const o = opp(s), e = s.era, rain = e===1 && s.fac==="h", n = rain ? 26 : 16, dmg = Math.round(70*statMul(e)*(rain?0.65:1));
   for(let i=0;i<n;i++){
     let x;
@@ -850,19 +862,21 @@ function step(dt){
   for(const s of [G.p, G.e]){
     s.gold += income(s.era)*dt*(s===G.e ? G.diff.mul*(G.mode==="siege" ? 2.2+G.t/110 : 1) : (s.goldMul||1))*G.rewardMul;
     s.specialCd = Math.max(0, s.specialCd-dt);
+    if(!s.stock) s.stock = [];
     if(s.queue.length){
-      const d = s.queue[0];
-      const spawnX = s.front + s.dir*(d.w/2+4);
-      const blocked = s.units.some(u => Math.abs(u.x - spawnX) < (u.def.w+d.w)/2 + 2);
-      const pt = prodTime(s, d);
-      if(s.prodT < pt) s.prodT += dt;
-      if(s.prodT >= pt && !blocked){
+      const d = s.queue[0], pt = prodTime(s, d);
+      s.prodT += dt;
+      if(s.prodT >= pt){ s.stock.push(d); s.queue.shift(); s.prodT = 0; }       // l'unité est prête : elle attend dans la base
+    }
+    if(s.stock.length){                                                           // et sort dès qu'il y a de la place
+      const d = s.stock[0], spawnX = s.front + s.dir*(d.w/2+4);
+      if(!s.units.some(u => Math.abs(u.x - spawnX) < (u.def.w+d.w)/2 + 2)){
         const nu = makeUnit(d, spawnX); markSeen(d);
-        if(s.res){ const a = 1 + 0.1*resL(s,"arm"); nu.maxHp = Math.round(nu.maxHp*a); nu.hp = nu.maxHp; nu.dm *= 1 + 0.1*resL(s,"wpn"); }
+        const uh = (1 + 0.1*resL(s,"arm")) * (s.uHp||1); nu.maxHp = Math.round(nu.maxHp*uh); nu.hp = nu.maxHp; nu.dm *= (1 + 0.1*resL(s,"wpn")) * (s.uDm||1);
         const vetL = G.mode==="survival" && s===G.e ? G.waveLvl : G.mode==="siege" && s===G.e ? Math.min(4, Math.floor(G.t/170)) : 0;
-        if(vetL){ const L = vetL; nu.lvl = L; nu.maxHp = Math.round(nu.maxHp*Math.pow(1.22,L)); nu.hp = nu.maxHp; nu.dm = Math.pow(1.18,L); sprite(d, L); }
-        s.units.push(nu);
-        s.queue.shift(); s.prodT = 0;
+        if(vetL){ const L = vetL; nu.lvl = L; nu.maxHp = Math.round(nu.maxHp*Math.pow(1.22,L)); nu.hp = nu.maxHp; nu.dm *= Math.pow(1.18,L); sprite(d, L); }
+        if(G.mode==="survival" && s===G.e && G.wave > 15){ const m = Math.pow(1.06, G.wave-15); nu.maxHp = Math.round(nu.maxHp*m); nu.hp = nu.maxHp; nu.dm *= Math.pow(1.045, G.wave-15); }
+        s.units.push(nu); s.stock.shift();
       }
     }
     // fumée sur base endommagée
@@ -923,7 +937,7 @@ function step(dt){
       for(const u of o.units){ if(u.dead) continue; const dd = Math.abs(u.x-p.x); if(dd<=t.def.range && dd<bd){bd=dd;best=u;} }
       if(best){
         t.ang = Math.atan2((GY-best.def.h/2)-p.y, Math.abs(best.x-p.x));
-        if(t.cdT<=0){ t.cdT=t.def.cd; t.recoil=1; fire(best, resL(s,"fort") ? Object.assign({}, t.def, {dmg: t.def.dmg*(1 + 0.12*resL(s,"fort"))}) : t.def, s, p.x + s.dir*22, p.y-8); }
+        if(t.cdT<=0){ t.cdT=t.def.cd; t.recoil=1; fire(best, resL(s,"fort") || s.tDm ? Object.assign({}, t.def, {dmg: t.def.dmg*(1 + 0.12*resL(s,"fort"))*(s.tDm||1)}) : t.def, s, p.x + s.dir*22, p.y-8); }
       }
     }
   }
@@ -980,7 +994,9 @@ function step(dt){
       const e = G.e;
       const n = Math.round((4 + Math.floor(G.wave*1.8)) * (G.waveMul || 1)), w3 = Math.min(0.3, 0.05 + G.wave*0.015);
       G.waveLvl = Math.min(4, Math.floor(G.wave/5));
-      for(let i=0;i<n;i++){ const r = Math.random(), k = r < w3 ? 3 : r < w3+0.2 ? 2 : r < w3+0.52 ? 1 : 0; e.queue.push(Object.assign({}, UD(e.era,k,e.fac), {time:0.45})); }
+      let wcost = 0;
+      for(let i=0;i<n;i++){ const r = Math.random(), k = r < w3 ? 3 : r < w3+0.2 ? 2 : r < w3+0.52 ? 1 : 0, d = UD(e.era,k,e.fac); wcost += d.cost; e.queue.push(Object.assign({}, d, {time:0.45})); }
+      e.xp += wcost * 0.9;      // la faille apprend de chaque vague : l'ennemi évolue quand il a assez d'XP
       if(G.wave % 5 === 0) later(2.5, ()=>spawnBoss(G.e));
       flash("Vague "+G.wave+(G.wave%5===0 ? " · un boss approche !" : "")); sfx("special"); }
   }
@@ -1051,7 +1067,7 @@ function ai(s){
   if(A.units && !danger && s.units.length >= 2){ const r = RES[Math.floor(Math.random()*RES.length)]; if(resL(s,r.id) < RES_MAX && s.gold > resCost(s,r.id)*2.5) buyRes(s, r.id); }
   const reserveDef = defBusy;
   let guard = 0;
-  while(A.units && s.queue.length < want && guard++ < 5 && !(reserveDef && !danger)){
+  while(A.units && s.queue.length + (s.stock ? s.stock.length : 0) < want && guard++ < 5 && !(reserveDef && !danger)){
     if(s.gold >= planCost){ queueUnit(s, s.aiPlan); s.aiPlan = pick(); continue; }
     if(danger || ratio > 1.3 || (s.units.length===0 && s.queue.length===0)){
       let k = ratio > 1.3 && nR/nT > 0.5 ? 0 : Math.min(s.aiPlan, 1);
@@ -1068,10 +1084,10 @@ function endGame(won){
   if(G.mode==="campaign" && won && G.mission===MISSIONS.length-1) setTimeout(()=>storyScreen(MISSIONS.length, null), 50);
   const again = `go('${G.diffKey}', ${JSON.stringify({mode:G.mode, mission:G.mission}).replace(/"/g,"&quot;")})`;
   if(G.mode==="survival"){
-    const gain = Math.round((Math.max(0, G.wave-1) + G.bossKills*2) * (G.relicMul || 1)), best = G.survBest0 ?? loadJSON("fdt_surv", 0);
+    const gain = Math.round((Math.max(0, G.wave-1)*2 + G.bossKills*4 + Math.floor(Math.pow(Math.max(0, G.wave-10), 1.4)/3)) * (G.relicMul || 1) * (G.relicUpg || 1)), best = G.survBest0 ?? loadJSON("fdt_surv", 0);
     saveJSON("fdt_relics", relics() + gain); if(G.wave > loadJSON("fdt_surv", 0)) saveJSON("fdt_surv", G.wave);
     showOverlay(`<h1 class="title">LA FAILLE T'A ENGLOUTI</h1><p class="sub">Vague atteinte : <b>${G.wave}</b> ${G.wave>best?"· nouveau record !":"· record "+best} · boss vaincus : ${G.bossKills}<br>Reliques gagnées : <b style="color:var(--gold)">+${gain}</b> (total ${relics()})</p>
-      <div class="row"><button class="big g" onclick="${again}">Rejouer</button><button class="big o" onclick="menuSurvival()">Sanctuaire</button><button class="big" onclick="startMenu()">Menu</button></div>`); return; }
+      <div class="row"><button class="big g" onclick="${again}">Rejouer</button><button class="big o" onclick="menuSurvival('sanct')">Sanctuaire</button><button class="big" onclick="startMenu()">Menu</button></div>`); return; }
   if(G.mode==="siege"){
     showOverlay(`<h1 class="title">${won?"LA FORTERESSE TIENT !":"LA FORTERESSE EST TOMBÉE"}</h1><p class="sub">${won?"Tu as tenu 15 minutes face à l'assaut.":"Tenue : "+fmtTime(G.t)+" sur 15:00"} · ${G.diff.label}</p>
       <div class="row"><button class="big g" onclick="${again}">Rejouer</button><button class="big" onclick="startMenu()">Menu</button></div>`); return; }
@@ -3335,14 +3351,17 @@ function postGrade(){
 // barre de production au-dessus de chaque base (la sienne et celle de l'adversaire)
 function drawProdBars(){
   for(const s of [G.p, G.e]){
-    if(!s.queue.length) continue;
-    const d = s.queue[0], x = s.id===0 ? 150 : W-150, y = GY-92; if(!onScreen(x)) continue;
+    if(!s.queue.length && !(s.stock && s.stock.length)) continue;
+    const x = s.id===0 ? 150 : W-150, y = GY-92; if(!onScreen(x)) continue;
+    if(!s.queue.length){ ctx.fillStyle = "rgba(8,6,6,.78)"; rr(x-30, y-9, 60, 17, 5); ctx.fill(); ctx.strokeStyle = s.team; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = "#f5efe6"; ctx.font = "700 9px system-ui,sans-serif"; ctx.textAlign = "center"; ctx.fillText(`🏰 ${s.stock.length} prêt${s.stock.length>1?"s":""}`, x, y+3); continue; }
+    const d = s.queue[0];
     const pt = prodTime(s, d), pr = Math.min(1, s.prodT/pt), rem = Math.max(0, pt - s.prodT);
     ctx.fillStyle = "rgba(8,6,6,.78)"; rr(x-30, y-9, 60, 17, 5); ctx.fill();
     ctx.strokeStyle = s.team; ctx.lineWidth = 1; ctx.stroke();
     ctx.fillStyle = mix(s.team,"#000000",0.35); rr(x-27, y+3, 54*pr, 3, 1.5); ctx.fill();
     ctx.fillStyle = "#f5efe6"; ctx.font = "700 9px system-ui,sans-serif"; ctx.textAlign = "center";
-    ctx.fillText(`${d.k+1} · ${rem.toFixed(1)}s${s.queue.length>1 ? "  +"+(s.queue.length-1) : ""}`, x, y+1);
+    ctx.fillText(`${d.k+1} · ${rem.toFixed(1)}s${s.queue.length>1 ? "  +"+(s.queue.length-1) : ""}${s.stock && s.stock.length ? "  🏰"+s.stock.length : ""}`, x, y+1);
   }
 }
 function drawMist(E){
@@ -3487,7 +3506,7 @@ function buildButtons(){
     b.className="btn"; b.id="u"+k;
     b.appendChild(unitIcon(d));
     b.insertAdjacentHTML("beforeend", `<span class="key">${k+1}</span><span class="tag">${d.time}s</span><span class="cost">${fmtN(d.cost)}</span>`);
-    b.onclick = ()=>{ if(!queueUnit(G.p,k)) flash(G.p.queue.length>=5?"File de production pleine (5 max)":"Pas assez d'or"); };
+    b.onclick = ()=>{ if(!queueUnit(G.p,k)) flash(G.p.queue.length>=QUEUE_MAX?"File de production pleine ("+QUEUE_MAX+" max)":"Pas assez d'or"); };
     longPress(b, ()=>`<b>${d.name}</b><div>${d.range>10?"Attaque à distance":"Corps à corps"}${d.splash?" · dégâts de zone":""}</div><div>PV ${fmtN(d.hp)} · Dégâts ${fmtN(d.dmg)}</div><div>Production ${d.time} s · <span style="color:var(--gold)">● ${fmtN(d.cost)}</span></div>`);
     ug.appendChild(b);
   }
@@ -3538,8 +3557,10 @@ function refreshHud(){
   let h = "", tot = 0;
   for(let i=0;i<p.queue.length;i++){ const d = p.queue[i]; const rem = i===0 ? Math.max(0, prodTime(p,d) - p.prodT) : prodTime(p,d); tot += rem;
     if(i===0){ const pr = Math.min(100, p.prodT/prodTime(p,d)*100); h += `<div class="qi q0"><span>${d.k+1}</span><b>${rem.toFixed(1)}s</b><i style="width:${pr.toFixed(0)}%"></i></div>`; }
-    else h += `<div class="qi" title="${d.time}s">${d.k+1}</div>`; }
+    else if(i < 8) h += `<div class="qi" title="${d.time}s">${d.k+1}</div>`; }
+  if(p.queue.length > 8) h += `<div class="qi tot">+${p.queue.length-8}</div>`;
   if(p.queue.length>1) h += `<div class="qi tot">Σ ${tot.toFixed(0)}s</div>`;
+  if(p.stock && p.stock.length) h += `<div class="qi tot" style="color:#fde68a">🏰 ${p.stock.length} prêt${p.stock.length>1?"s":""}</div>`;
   setHTML("queue", h);
   // information de mode
   let mi = "";
@@ -3782,15 +3803,16 @@ function menuCampaign(){
   <div class="info">L'époque est verrouillée pendant la mission. Un boss garde la base ennemie quand elle tombe sous 60 % de vie. Tes étoiles sont propres à chaque race.</div></div>`, "full");
   fillRaceIcons();
 }
-function menuSurvival(){
+let SURV_TAB = "game";
+function menuSurvival(tab){
+  if(tab) SURV_TAB = tab;
   const U = upg(), R2 = relics();
   let h = "";
   for(const u of UPG){ const l = U[u.id]||0, c = u.cost(l), maxed = l >= u.max;
-    h += `<button class="up" ${maxed || R2 < c ? "disabled" : ""} onclick="buyUpg('${u.id}')"><b>${u.name} <span class="lv">${l}/${u.max}</span></b>${u.desc}<br>${maxed ? "max" : "◆ "+c+" reliques"}</button>`; }
+    h += `<button class="up" ${maxed || R2 < c ? "disabled" : ""} onclick="buyUpg('${u.id}')"><b>${u.ic} ${u.name} <span class="lv">niv. ${l}${u.max<Infinity?"/"+u.max:""}</span></b>${u.desc}<br>${maxed ? "max" : "◆ "+c+" reliques"}</button>`; }
   showOverlay(`<div class="shead"><button class="back" onclick="menuModes()">←</button><h2>🌀 Survie</h2><span class="info" style="text-align:right">Record : vague <b>${loadJSON("fdt_surv",0)}</b> · <b style="color:var(--gold)">◆ ${R2} reliques</b></span></div>
-  <div class="setup" style="overflow-y:auto">${raceCards()}
-    ${survSettings(survCfg())}
-    <div><div class="lbl">Sanctuaire · bonus permanents (Survie uniquement)</div><div class="upg" style="margin-top:0">${h}</div></div>
+  <div class="seg" style="margin-bottom:6px"><button class="${SURV_TAB==="game"?"on":""}" onclick="menuSurvival('game')">⚔ Partie</button><button class="${SURV_TAB==="sanct"?"on":""}" onclick="menuSurvival('sanct')">◆ Sanctuaire des reliques</button></div>
+  <div class="setup" style="overflow-y:auto">${SURV_TAB==="sanct" ? `<div><div class="lbl">Bonus permanents, sans limite de niveau (Survie uniquement)</div><div class="upg" style="margin-top:0">${h}</div></div>` : raceCards() + survSettings(survCfg())}
     <div class="launch"><div class="info">Des vagues sans fin, un boss toutes les 5 vagues. L'ennemi change d'époque quand il a gagné assez d'XP.</div><button class="cta" onclick="go(survCfg().diff==='cauchemar'?'difficile':survCfg().diff,{mode:'survival'})">ENTRER DANS LA FAILLE</button></div>
   </div>`, "full");
   fillRaceIcons();
@@ -3860,7 +3882,7 @@ function recordGame(won){
   if(G.demo) return;
   if(G.evSeen){ const e = loadJSON("fdt_evseen", {}); Object.assign(e, G.evSeen); saveJSON("fdt_evseen", e); }
   statAdd("kills", G.pKills||0); statAdd("bosses", G.bossKills||0);
-  if(RES.some(r => resL(G.p, r.id) >= RES_MAX)) statAdd("resMax");
+  if(RES.some(r => resL(G.p, r.id) >= 5)) statAdd("resMax");
   if(G.p.era >= FUT_ERA) statAdd("future");
   if(won){ statAdd("wins"); statAdd("win_"+G.p.fac); if(G.mode==="conquest" && G.diffKey==="difficile") statAdd("conqHard"); if(G.mode==="siege") statAdd("siege");
     if(G.mode==="challenge"){ const B = loadJSON("fdt_chal", {}), L = B[G.mod] || []; L.push({t:G.t, f:G.p.fac}); L.sort((a,b)=>a.t-b.t); B[G.mod] = L.slice(0,5); saveJSON("fdt_chal", B); } }
