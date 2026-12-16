@@ -654,9 +654,16 @@ const resCost = (s, id) => Math.round(150*costMul(s.era)*Math.pow(1.45, resL(s,i
 const prodTime = (s, d) => d.time / ((1 + 0.08*resL(s,"log")) * (s.prodMul||1));
 function buyRes(s, id){ const l = resL(s,id), c = resCost(s,id); if(l >= RES_MAX || s.gold < c) return false;
   s.gold -= c; (s.res || (s.res = {}))[id] = l+1; if(s===G.p){ sfx("build"); if(G.ach) achCheck(); } return true; }
+// Survie : réparation de la base (+10 % de PV), 1 or puis le prix double à chaque réparation
+const repairCost = s => Math.pow(2, s.repairs||0);
+function repairBase(s){ const c = repairCost(s); if(G.mode!=="survival" || s.gold < c || s.hp >= s.maxHp) return false;
+  s.gold -= c; s.repairs = (s.repairs||0) + 1; const before = s.hp; s.hp = Math.min(s.maxHp, s.hp + s.maxHp*0.1);
+  if(s===G.p){ sfx("build"); addText(s.id===0 ? 110 : W-110, GY-200, "+"+fmtN(s.hp-before)+" PV", "#4ade80"); } return true; }
 function menuResearch(){
   if(!G || G.over || G.demo) return; G.paused = true; $("pause").textContent = "▶";
-  const cards = RES.map(r => { const l = resL(G.p, r.id), c = resCost(G.p, r.id), maxed = l >= RES_MAX;
+  const rc = repairCost(G.p), full = G.p.hp >= G.p.maxHp;
+  const repair = G.mode==="survival" ? `<button class="up" ${full || G.p.gold < rc ? "disabled" : ""} onclick="repairBase(G.p);menuResearch()"><b>🔧 Réparation <span class="lv">×${G.p.repairs||0}</span></b>+10 % de PV pour la base (${Math.round(100*G.p.hp/G.p.maxHp)} % actuellement) · le prix double à chaque fois<br>${full ? "base intacte" : "<span style='color:var(--gold)'>● "+fmtN(rc)+"</span>"}</button>` : "";
+  const cards = repair + RES.map(r => { const l = resL(G.p, r.id), c = resCost(G.p, r.id), maxed = l >= RES_MAX;
     return `<button class="up" ${maxed || G.p.gold < c ? "disabled" : ""} onclick="buyRes(G.p,'${r.id}');menuResearch()"><b>${r.ic} ${r.name} <span class="lv">niv. ${l}</span></b>${r.desc}<br>${maxed ? "max" : "<span style='color:var(--gold)'>● "+fmtN(c)+"</span>"}</button>`; }).join("");
   showOverlay(`<h1 class="title">RECHERCHES</h1><p class="sub">Or : <b style="color:var(--gold)">${fmtN(G.p.gold)}</b> · sans limite de niveau · le prix suit l'époque en cours, les bonus restent acquis</p>
     <div class="upg">${cards}</div><div class="row" style="margin-top:10px"><button class="big g" onclick="togglePause(false)">Reprendre</button></div>`);
