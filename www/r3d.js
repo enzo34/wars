@@ -85,9 +85,9 @@ const R3D = (() => {
         const nm = new T.Matrix3().getNormalMatrix(m.matrix), v = new T.Vector3(), oa = new Float32Array(on.count*3);
         for(let i = 0; i < on.count; i++){ v.set(on.getX(i), on.getY(i), on.getZ(i)).applyMatrix3(nm).normalize(); oa[i*3] = v.x; oa[i*3+1] = v.y; oa[i*3+2] = v.z; }
         g.setAttribute("onormal", new T.BufferAttribute(oa, 3)); parts.push(g); n += g.attributes.position.count; group.remove(m); }
-      const pos = new Float32Array(n*3), nor = new Float32Array(n*3), onr = new Float32Array(n*3); let o = 0;
-      for(const g of parts){ pos.set(g.attributes.position.array, o*3); nor.set(g.attributes.normal.array, o*3); onr.set(g.attributes.onormal.array, o*3); o += g.attributes.position.count; g.dispose(); }
-      const bg = new T.BufferGeometry(); bg.setAttribute("position", new T.BufferAttribute(pos, 3)); bg.setAttribute("normal", new T.BufferAttribute(nor, 3)); bg.setAttribute("onormal", new T.BufferAttribute(onr, 3)); bg.computeBoundingSphere();
+      const pos = new Float32Array(n*3), nor = new Float32Array(n*3), onr = new Float32Array(n*3), useUv = !!mat.map, uv = useUv ? new Float32Array(n*2) : null; let o = 0;
+      for(const g of parts){ pos.set(g.attributes.position.array, o*3); nor.set(g.attributes.normal.array, o*3); onr.set(g.attributes.onormal.array, o*3); if(useUv && g.attributes.uv) uv.set(g.attributes.uv.array, o*2); o += g.attributes.position.count; g.dispose(); }
+      const bg = new T.BufferGeometry(); bg.setAttribute("position", new T.BufferAttribute(pos, 3)); bg.setAttribute("normal", new T.BufferAttribute(nor, 3)); bg.setAttribute("onormal", new T.BufferAttribute(onr, 3)); if(useUv) bg.setAttribute("uv", new T.BufferAttribute(uv, 2)); bg.computeBoundingSphere();
       const mm = new T.Mesh(bg, mat); group.add(mm); if(!mat.userData.glow) addOutline(mm);
     }
   }
@@ -389,7 +389,7 @@ const R3D = (() => {
     const bl = (o.bodyLen || 0.7)*s, bh = (o.bodyH || 0.26)*s, bw = (o.bodyW || 0.26)*s;
     if(o.round) ball(body, c, 0, 0, 0, bl, bh*1.3, bw*1.3, 12);
     else { ball(body, c, -bl*0.08, 0, 0, bl*0.95, bh*1.15, bw*1.05, 12); ball(body, c, bl*0.28, bh*0.08, 0, bl*0.45, bh*1.3, bw*1.15, 10); }   // corps galbé : poitrail + ventre
-    if(o.armorCol){ if(o.round) box(body, toon(o.armorCol), 0, bh*0.35, 0, bl*0.55, bh*0.55, bw*1.32); else ball(body, toon(o.armorCol), 0, bh*0.18, 0, bl*0.8, bh*0.95, bw*1.15, 10); }
+    if(o.armorCol){ if(o.round){ mesh(body, latheG([[bw*0.72, -bh*0.15], [bw*0.7, bh*0.2], [bw*0.5, bh*0.55], [0.001, bh*0.62]], 16, bl*0.9/bw, 1), toon(o.armorCol, {rim: 0.6}), 0, 0, 0); part(body, gTor(), toon("#d8b25a", {spec: 1}), 0, -bh*0.13, 0, bl*1.25, bw*1.4, 0.08, Math.PI/2); } else ball(body, toon(o.armorCol), 0, bh*0.18, 0, bl*0.8, bh*0.95, bw*1.15, 10); }
     if(o.spikes){ for(let i = 0; i < 6; i++) cone(body, toon(o.spikes), -bl*0.35 + i*bl*0.14, bh*0.5, 0, 0.03*s, 0.12*s, -0.3); }
     if(o.mane) box(body, toon(o.mane), bl*0.3, bh*0.55, 0, bl*0.25, 0.06*s, bw*0.6);
     // cou + tête
@@ -408,11 +408,13 @@ const R3D = (() => {
       ears(c, 0.06); for(const z of [-0.03, 0.03]) ball(nk, toon("#120c10"), 0.13*s, 0.22*s, z*s, 0.018*s, 0.02*s, 0.01*s);
       if(o.mane) for(let i = 0; i < 6; i++) mesh(nk, tubeG([[0.06*s - i*0.015*s, 0.24*s - i*0.04*s, 0], [0.0 - i*0.015*s, 0.22*s - i*0.04*s, 0], [-0.04*s - i*0.015*s, 0.15*s - i*0.04*s, 0]], 0.022*s, 0.004*s, 8, 5), toon(o.mane)); }
     else if(false){}
-    else if(o.headType === "mammoth" || o.headType === "elephant"){ ball(nk, c, 0.08*s, 0.02, 0, 0.3*s, 0.3*s, 0.28*s);
-      const tr = pivot(nk, "trunk", 0.2*s, -0.04*s, 0); cyl(tr, c, 0.02, -0.14*s, 0, 0.04*s, 0.3*s, 0.7, 0.2);
-      for(const z of [-0.08, 0.08]) box(nk, toon("#f1ead8"), 0.2*s, -0.1*s, z*s, 0.22*s, 0.03*s, 0.03*s, 0, 0, 0.6);
-      box(nk, dk, 0.0, 0.03, 0.15*s, 0.04, 0.2*s, 0.12*s); box(nk, dk, 0.0, 0.03, -0.15*s, 0.04, 0.2*s, 0.12*s);
-      if(o.headType === "mammoth") ball(body, toon(shade(o.color, 0.8)), 0, bh*0.4, 0, bl*0.8, bh*0.5, bw*1.2); }
+    else if(o.headType === "mammoth" || o.headType === "elephant"){ const mam = o.headType === "mammoth";
+      mesh(nk, blobG(11, 0.05), c, 0.08*s, 0.02, 0).scale.set(0.32*s, 0.3*s, 0.28*s);
+      const tr = pivot(nk, "trunk", 0.2*s, -0.02*s, 0); mesh(tr, tubeG([[0, 0, 0], [0.06*s, -0.12*s, 0], [0.05*s, -0.26*s, 0], [0.1*s, -0.34*s, 0]], 0.055*s, 0.025*s, 12, 8), c);
+      for(const z of [-0.09, 0.09]) mesh(nk, tubeG([[0.16*s, -0.06*s, z*s], [0.3*s, -0.16*s, z*1.2*s], [0.38*s, -0.06*s, z*1.4*s], [0.36*s, 0.04*s, z*1.2*s]], 0.025*s, 0.006*s, 12, 6), toon("#f1ead8", {spec: 0.6}));
+      for(const z of [-1, 1]){ const ear = mesh(nk, blobG(5, 0.04), dk, -0.02*s, 0.04*s, z*0.15*s); ear.scale.set(0.05*s, mam ? 0.16*s : 0.3*s, mam ? 0.12*s : 0.24*s); }
+      for(const z of [-0.06, 0.06]) box(nk, toon("#1a1418"), 0.18*s, 0.06*s, z*s, 0.015*s, 0.02*s, 0.02*s);
+      if(mam) for(let i = 0; i < 14; i++){ const x = -bl*0.4 + (i % 7)*bl*0.13, z = (i < 7 ? -1 : 1)*bw*0.55; mesh(body, tubeG([[x, 0, z], [x - 0.02*s, -bh*0.5, z*1.05], [x - 0.03*s, -bh*0.85, z*1.0]], 0.026*s, 0.004*s, 6, 5), toon(shade(o.color, 0.8))); } }
     else if(o.headType === "raptor"){ box(nk, c, 0.06, 0.1*s, 0, 0.08*s, 0.22*s, 0.08*s, 0, 0, -0.4); box(nk, c, 0.16*s, 0.2*s, 0, 0.2*s, 0.08*s, 0.08*s); box(nk, glowMat("#fde047"), 0.18*s, 0.23*s, 0, 0.02, 0.02, 0.09*s); }
     else if(o.headType === "bull"){ mesh(nk, latheG([[0.001, -0.02*s], [0.08*s, 0], [0.09*s, 0.08*s], [0.06*s, 0.14*s], [0.001, 0.15*s]], 12, 1.0, 0.95), c, 0.03*s, 0, 0, 0, 0, -Math.PI/2); snout(0.1, 0.06, 0.05, c, -0.02*s); for(const z of [-0.09, 0.09]) cone(nk, toon("#f1ead8"), 0.12*s, 0.1*s, z*s, 0.02*s, 0.12*s, 0, z > 0 ? 0.8 : -0.8); box(nk, glowMat(o.eyes || "#fb923c"), 0.18*s, 0.03*s, 0, 0.02, 0.02, 0.12*s); }
     else if(false){}
@@ -438,10 +440,11 @@ const R3D = (() => {
   function flyer(o){
     const root = new T.Group(), body = pivot(root, "body", 0, 0.62, 0), c = toon(o.color || "#2a2030");
     if(o.type === "eye"){
-      ball(body, toon("#f5f0e6"), 0, 0, 0, 0.42, 0.42, 0.42, 14); ball(body, toon(o.iris || "#84cc16"), 0.14, 0, 0, 0.18, 0.3, 0.3, 12); ball(body, toon("#111"), 0.215, 0, 0, 0.05, 0.16, 0.06);
-      ball(body, glowMat(o.glow || "#a3e635"), 0.16, 0, 0, 0.02, 0.05, 0.05);
-      for(let i = 0; i < 6; i++){ const tp = pivot(body, "tent" + i, -0.05, -0.15, (i - 2.5)*0.06); tentacleSegs(tp, c, 4, 0.12, 0.035); }
-      if(o.armor) cyl(body, toon(o.armor), -0.05, 0.05, 0, 0.23, 0.1, 1, Math.PI/2, 0, 12);
+      const fl = toon(o.color || "#3a2a4a", {rim: 0.7});
+      mesh(body, blobG(3, 0.06), fl, -0.12, 0, 0).scale.set(0.34, 0.4, 0.4);                                          // chair derrière le globe
+      eyeball(body, 0.06, 0.02, 0, 0.22, o.glow || "#a3e635", o.color || "#3a2a4a");
+      for(let i = 0; i < 7; i++){ const tp = pivot(body, "tent" + i, -0.06 + (i % 3)*0.04, -0.16, (i - 3)*0.055); tp.rotation.x = (i - 3)*0.12; tentacleSegs(tp, fl, 5, 0.09, 0.035, o.glow); }
+      if(o.armor){ for(let i = 0; i < 3; i++) mesh(body, latheG([[0.26, -0.02], [0.27, 0.02], [0.24, 0.05]], 16, 1, 1, Math.PI*(0.6 + i*0.1), Math.PI*0.8), toon(o.armor, {spec: 0.8}), -0.04, 0.08 + i*0.05, 0); }
     } else if(o.type === "drone"){
       const mt = toon(o.color || "#cbd5e1", {spec: 0.9, rim: 0.8}), jt = toon("#2a2a34", {spec: 0.7});
       mesh(body, latheG([[0.001, -0.07], [0.12, -0.05], [0.16, 0.0], [0.12, 0.06], [0.001, 0.08]], 16, 1.2, 1), mt); box(body, glowMat(o.glow || "#38bdf8"), 0.19, 0, 0, 0.012, 0.03, 0.12);
@@ -463,16 +466,48 @@ const R3D = (() => {
     }
     root.userData.kind = "fly"; return root;
   }
-  function tentacleSegs(p, mat, n, len, r){ let cur = p; for(let i = 0; i < n; i++){ const s = pivot(cur, "seg", 0, i ? -len : 0, 0); cyl(s, mat, 0, -len/2, 0, r*(1 - i/(n + 1)), len, 0.8); cur = s; } }
+  // tentacule sculptée : segments effilés emboîtés, ventouses claires
+  function tentacleSegs(p, mat, n, len, r, sucker){ let cur = p; const sk = toon(sucker || "#d8c8e8");
+    for(let i = 0; i < n; i++){ const s = pivot(cur, "seg", 0, i ? -len : 0, 0), r0 = r*(1 - i/(n + 1)), r1 = r*(1 - (i + 1)/(n + 1));
+      mesh(s, latheG([[r0, 0], [r0*1.05, -len*0.3], [r1*1.02, -len], [r1*0.9, -len*1.08]], 10), mat);
+      if(i < n - 1) for(let j = 0; j < 2; j++) ball(s, sk, r0*0.75, -len*(0.3 + j*0.4), 0, r0*0.5, r0*0.5, r0*0.35, 6);
+      if(i === n - 1) mesh(s, latheG([[r1, -len], [r1*0.5, -len*1.4], [0.001, -len*1.7]], 8), mat);
+      cur = s; } }
+  // volume organique bosselé (masses, rejetons)
+  function peakG(seed){ return geo("peak" + seed, () => { const g = new T.ConeGeometry(0.5, 1, 9, 5), p = g.attributes.position;
+    for(let i = 0; i < p.count; i++){ const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.18*Math.sin(x*11 + seed)*Math.cos(z*9 + seed*1.7) + 0.1*Math.sin(y*14 + seed); p.setXYZ(i, x*k, y, z*k); }
+    g.computeVertexNormals(); return g; }); }
+  function blobG(seed, bumps = 0.12){ return geo("blob" + seed + bumps, () => { const g = new T.SphereGeometry(0.5, 28, 20), p = g.attributes.position, v = new T.Vector3();
+    for(let i = 0; i < p.count; i++){ v.set(p.getX(i), p.getY(i), p.getZ(i)); const n = Math.sin(v.x*9 + seed)*Math.sin(v.y*8 + seed*2)*Math.sin(v.z*7 + seed*3) + 0.5*Math.sin(v.x*17 + v.y*13 + seed);
+      v.multiplyScalar(1 + bumps*n); if(v.y < -0.3) v.y = -0.3 - (v.y + 0.3)*0.3; p.setXYZ(i, v.x, v.y, v.z); }
+    g.computeVertexNormals(); g.userData.smoothN = true; return g; }); }
+  // œil sculpté : globe veiné, iris en anneaux, pupille fendue, paupières
+  function eyeball(p, x, y, z, r, iris, lid, yaw = 0){ const e = pivot(p, "eye", x, y, z); e.rotation.y = yaw;
+    ball(e, toon("#f3ece0", {rim: 0.4}), 0, 0, 0, r*2, r*2, r*2, 14);
+    cyl(e, toon(shade(iris, 0.6)), r*0.86, 0, 0, r*0.62, r*0.08, 1, -Math.PI/2, 0, 18); cyl(e, glowMat(iris), r*0.9, 0, 0, r*0.5, r*0.06, 1, -Math.PI/2, 0, 18);
+    box(e, toon("#0c0810"), r*0.95, 0, 0, r*0.04, r*0.75, r*0.18); ball(e, toon("#ffffff"), r*0.92, r*0.25, r*0.2, r*0.16, r*0.16, r*0.1, 6);
+    for(let i = 0; i < 4; i++) mesh(e, tubeG([[-r*0.5, Math.sin(i*1.6)*r*0.8, Math.cos(i*1.6)*r*0.8], [0, Math.sin(i*1.6 + 0.4)*r*0.95, Math.cos(i*1.6 + 0.4)*r*0.95], [r*0.5, Math.sin(i*1.6 + 0.2)*r*0.86, Math.cos(i*1.6 + 0.2)*r*0.86]], r*0.03, r*0.01, 6, 4), toon("#c0303a"));
+    if(lid){ const lu = pivot(e, "lidU", 0, 0, 0), ld = pivot(e, "lidD", 0, 0, 0);
+      mesh(lu, new T.SphereGeometry(r*1.08, 16, 8, 0, Math.PI*2, 0, Math.PI*0.3), toon(lid, {rim: 0.6}), 0, 0, 0, 0, 0, 0.25);
+      mesh(ld, new T.SphereGeometry(r*1.08, 16, 8, 0, Math.PI*2, Math.PI*0.75, Math.PI*0.25), toon(lid, {rim: 0.6}), 0, 0, 0, 0, 0, -0.2); }
+    return e; }
   // ---- masses (shoggoth, rejetons, kraken) ----
   function blob(o){
-    const root = new T.Group(), body = pivot(root, "body", 0, 0.35, 0), c = toon(o.color || "#1e1b2e");
-    ball(body, c, 0, 0.05, 0, 0.75, 0.6, 0.6, 14); ball(body, c, 0.2, 0.25, 0.1, 0.4, 0.35, 0.35); ball(body, c, -0.2, 0.2, -0.1, 0.42, 0.36, 0.36);
-    const eye = glowMat(o.glow || "#a3e635");
-    for(let i = 0; i < (o.eyes || 7); i++){ const a = i*1.9; ball(body, toon("#f5f0e6"), 0.3*Math.cos(a)*0.8 + 0.1, 0.1 + Math.sin(a*1.7)*0.18, 0.28*Math.sin(a), 0.08); ball(body, eye, 0.34*Math.cos(a)*0.8 + 0.13, 0.1 + Math.sin(a*1.7)*0.18, 0.31*Math.sin(a), 0.035); }
-    for(let i = 0; i < (o.tents || 6); i++){ const tp = pivot(body, "tent" + i, -0.15 + (i % 3)*0.15, -0.1, (i < 3 ? -1 : 1)*0.22); tp.rotation.x = (i < 3 ? -1 : 1)*0.9; tentacleSegs(tp, c, 5, 0.1, 0.06); }
-    if(o.wings){ for(const sd of [-1, 1]){ const w = pivot(body, sd < 0 ? "wingR" : "wingL", -0.1, 0.3, sd*0.15); const wm = mesh(w, batWingG(), toon(o.wings, {rim: 0.6}), 0, 0, sd*0.05); wm.scale.set(1.3, 1.3, 1); } }
-    if(o.crown) for(let i = 0; i < 6; i++) cone(body, toon(o.crown), -0.15 + i*0.06, 0.45, 0, 0.03, 0.18, -0.2);
+    const root = new T.Group(), body = pivot(root, "body", 0, 0.4, 0), c = toon(o.color || "#1e1b2e", {rim: 0.8}), cd = toon(shade(o.color || "#1e1b2e", 0.65)), gl = o.glow || "#a3e635";
+    const big = !!o.kraken;
+    if(big){ mesh(body, latheG([[0.001, -0.25], [0.3, -0.2], [0.4, 0.0], [0.36, 0.25], [0.24, 0.48], [0.1, 0.62], [0.001, 0.66]], 18, 1, 0.9), c, -0.05, 0, 0, 0, 0, 0.35);   // manteau de kraken
+      for(let i = 0; i < 6; i++) ball(body, cd, -0.1 + Math.cos(i)*0.18, 0.25 + i*0.06, Math.sin(i)*0.2, 0.08, 0.06, 0.08, 8);
+      mesh(body, latheG([[0.08, 0], [0.06, 0.08], [0.001, 0.14]], 10), toon("#2a1f1a", {spec: 0.8}), 0.32, -0.12, 0, 0, 0, -Math.PI/2 - 0.4); }                         // bec
+    else { mesh(body, blobG(o.seed || 1, 0.16), c).scale.set(0.95, 0.8, 0.8); mesh(body, blobG((o.seed || 1) + 4, 0.2), c, 0.18, 0.22, 0.12).scale.set(0.45, 0.4, 0.4); mesh(body, blobG((o.seed || 1) + 7, 0.2), c, -0.2, 0.18, -0.1).scale.set(0.5, 0.42, 0.42);
+      // gueule à crocs
+      part(body, gTor(), toon("#1a0f14"), 0.34, -0.05, 0, 0.22, 0.14, 0.2, 0, Math.PI/2); for(let i = 0; i < 6; i++) cone(body, toon("#ece6da"), 0.38, -0.05 + (i % 2 ? 0.05 : -0.05), (i - 2.5)*0.03, 0.012, 0.05, i % 2 ? Math.PI : 0, 0, 4); }
+    for(let i = 0; i < (o.eyes || 7); i++){ const a = -0.2 + (i % 4)*0.5, b = -0.25 + Math.floor(i/4)*0.45 + (i % 2)*0.1, r = 0.035 + (i % 3)*0.012;
+      const dx = Math.cos(b)*Math.cos(a), dy = Math.sin(b), dz = Math.cos(b)*Math.sin(a);          // à la surface, côté caméra
+      if(big) eyeball(body, 0.3 + dx*0.06, 0.05 + dy*0.25, dz*0.25, r, gl, o.color, -a);
+      else eyeball(body, dx*0.47, 0.02 + dy*0.42, dz*0.42, r, gl, o.color, -a); }
+    const nt = o.tents || 6; for(let i = 0; i < nt; i++){ const tp = pivot(body, "tent" + i, -0.15 + (i % 3)*0.15, big ? -0.18 : -0.1, (i < nt/2 ? -1 : 1)*0.2); tp.rotation.x = (i < nt/2 ? -1 : 1)*(big ? 0.5 : 0.9); tentacleSegs(tp, c, big ? 7 : 5, big ? 0.11 : 0.1, big ? 0.07 : 0.06, gl); }
+    if(o.wings){ for(const sd of [-1, 1]){ const w = pivot(body, sd < 0 ? "wingR" : "wingL", -0.1, 0.35, sd*0.15); const wm = mesh(w, batWingG(), toon(o.wings, {rim: 0.6}), 0, 0, sd*0.05); wm.scale.set(1.4, 1.4, 1); } }
+    if(o.crown) for(let i = 0; i < 7; i++) mesh(body, tubeG([[-0.12 + i*0.04, big ? 0.6 : 0.4, 0], [-0.14 + i*0.04, (big ? 0.6 : 0.4) + 0.12, 0], [-0.18 + i*0.04, (big ? 0.6 : 0.4) + 0.2, 0]], 0.02, 0.002, 6, 4), glowMat(o.crown));
     root.userData.kind = "blob"; return root;
   }
   // ---- véhicules et machines de guerre (coques sculptées par profil latéral) ----
@@ -654,8 +689,8 @@ const R3D = (() => {
       if(k === 0) return humanoid({head: "fish", skin: sk, fur: sk, outfit: "fur", armor: e >= 2 ? shade(sk, 0.55) : null, claws: true, fin: lerpC(sk, "#2dd4bf", 0.5), eyes: gl, team, tail: sk, hunch: 0.15, weapon: e >= 4 ? "spear" : "none", glow: gl});
       if(k === 1) return flyer({type: "eye", color: shade(sk, 0.7), iris: gl, glow: gl, armor: e >= 5 ? "#3f3a52" : null});
       if(k === 2 && e < 6) return quad({headType: "hound", color: shade(sk, 0.75), legLen: 0.38, spikes: shade(sk, 0.45), eyes: gl, bodyLen: 0.65});
-      if(k === 2) return blob({color: shade(sk, 0.6), glow: gl, eyes: 9});
-      return blob({color: shade(sk, 0.55), glow: gl, eyes: 4 + (e % 3), tents: 6, wings: e >= 6 ? "#2a2440" : null, crown: e >= 7 ? gl : null});
+      if(k === 2) return blob({color: shade(sk, 0.6), glow: gl, eyes: 9, seed: e + 2});
+      return blob({kraken: true, color: shade(sk, 0.55), glow: gl, eyes: 3 + (e % 3), tents: 8, wings: e >= 6 ? "#2a2440" : null, crown: e >= 7 ? gl : null, seed: e});
     }
     if(f === "v"){
       const gl = FAC.v.glow[e];
@@ -683,7 +718,8 @@ const R3D = (() => {
     if(d.boss){ const bb0 = new T.Box3().setFromObject(model), h0 = bb0.max.y, rw = Math.max(0.4, (bb0.max.x - bb0.min.x)*0.75); part(model, gTor(), glowMat("#f43f5e"), 0, 0.02, 0, rw, rw, 0.12, Math.PI/2); for(let i = 0; i < 5; i++) cone(model, glowMat("#fbbf24"), -0.06 + i*0.03, h0 + 0.04, 0, 0.018, 0.08, (i - 2)*0.2); }
     mergeGroup(model);
     const bb = new T.Box3().setFromObject(model), sz = bb.getSize(new T.Vector3());
-    const s = Math.min(d.h / Math.max(0.01, sz.y), d.w*1.35 / Math.max(0.01, sz.x)) * (d.boss ? 1.05 : 1);
+    const veh = model.userData.kind === "veh" || model.userData.kind === "crab";
+    const s = Math.min(d.h / Math.max(0.01, sz.y), d.w*(veh ? 1.05 : 1.35) / Math.max(0.01, sz.x)) * (d.boss ? 1.05 : 1);
     const wrap = new T.Group(), inner = new T.Group(); inner.name = "inner"; wrap.add(inner); inner.add(model);
     model.scale.setScalar(s); model.position.y = -bb.min.y*s;
     model.traverse(o => { if(o.isMesh && !o.userData.ol){ o.castShadow = true; } });
@@ -731,7 +767,10 @@ const R3D = (() => {
       for(const n in P) if(n.startsWith("tent")){ let seg = P[n]; let i = 0; seg.traverse(x => { if(x.name === "seg"){ x.rotation.z = Math.sin(t*3 + i + n.charCodeAt(4))*0.35; i++; } }); }
       if(P.rotor) o.traverse(x => { if(x.name === "rotor") x.rotation.y = t*40; });
       if(P.body) P.body.rotation.z = p > 0 ? -Math.sin(p*Math.PI)*0.4 : 0;
-    } else if(kind === "blob"){
+    } else if(kind === "blob" || kind === "fly"){
+      o.traverse(x => { if(x.name === "lidU" || x.name === "lidD"){ const b = (Math.sin(t*0.7 + (x.parent.position.x + x.parent.position.y)*20) > 0.97) ? 0.45 : 0; x.rotation.z = x.name === "lidU" ? -b : b; } });
+    }
+    if(kind === "blob"){
       if(P.body){ const k2 = 1 + Math.sin(t*2.4)*0.05; P.body.scale.set(k2, 2 - k2, 1); P.body.rotation.z = p > 0 ? -Math.sin(p*Math.PI)*0.3 : 0; }
       for(const n in P) if(n.startsWith("tent")){ let i = 0; P[n].traverse(x => { if(x.name === "seg"){ x.rotation.z = Math.sin(t*2 + i*0.8 + n.charCodeAt(4))*0.4; i++; } }); }
       if(P.wingL){ const f = Math.sin(t*3)*0.3; P.wingL.rotation.x = f; P.wingR.rotation.x = -f; }
@@ -742,7 +781,7 @@ const R3D = (() => {
     } else if(kind === "veh"){
       const rot = (u.x - (u._x0 ?? (u._x0 = u.x)))*0.06*dir;
       o.traverse(x => { if(x.name && x.name.startsWith("wheel")) x.rotation.z = -rot; });
-      if(P.body) P.body.position.y = mv ? Math.abs(Math.sin(ph*2))*0.6 : 0;
+      if(P.body) P.body.position.y = mv ? Math.abs(Math.sin(ph*2))*0.006 : 0;
       if(P.turret) P.turret.position.x = (P.turret.userData.x0 ?? (P.turret.userData.x0 = P.turret.position.x)) - (p > 0 && p < 0.3 ? (0.3 - p)*0.25 : 0);
       if(P.rider){ const R = parts(P.rider); if(R.armF) R.armF.rotation.z = 1.4; if(R.legR){ R.legR.rotation.z = -1.1; R.legL.rotation.z = -1.1; } }
     }
@@ -751,9 +790,17 @@ const R3D = (() => {
   // ===================================================================
   //  BASES, TOURELLES, DÉCOR
   // ===================================================================
+  const STONE_T = new Map();
+  function stoneTex(col, rows = 6, cols = 4){ const key = col + rows + cols; let t = STONE_T.get(key); if(t) return t;
+    const c = document.createElement("canvas"); c.width = c.height = 256; const x = c.getContext("2d"); x.fillStyle = shade(col, 0.42); x.fillRect(0, 0, 256, 256);
+    const rh = 256/rows, cw = 256/cols;
+    for(let r = 0; r < rows; r++) for(let k = -1; k < cols + 1; k++){ const off = r % 2 ? cw/2 : 0, v = 0.86 + ((r*7 + k*13) % 5)*0.05;
+      x.fillStyle = shade(col, v); x.fillRect(k*cw + off + 3, r*rh + 3, cw - 6, rh - 6); x.fillStyle = "rgba(255,255,255,.12)"; x.fillRect(k*cw + off + 3, r*rh + 3, cw - 6, 4); }
+    t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(5, 4); STONE_T.set(key, t); return t; }
   function buildBase(s){
     const g = new T.Group(), e = s.era, f = s.fac, team = toon(s.team), tc = s.team;
-    const stone = toon(["#9a8f80", "#e7e1d3", "#a8a29e", "#c2956b", "#d6d3d1", "#78716c", "#6b7280", "#64748b", "#e2e8f0"][e]);
+    const stC = ["#9a8f80", "#e7e1d3", "#a8a29e", "#c2956b", "#d6d3d1", "#78716c", "#6b7280", "#64748b", "#e2e8f0"][e];
+    const stone = e >= 5 ? toon(stC, {map: stoneTex(stC, 3, 2), rim: 0.5}) : toon("#ffffff", {map: stoneTex(stC), rim: 0.5});
     const roof = toon(["#6b4a2e", "#b91c1c", "#334155", "#7c2d12", "#1e3a8a", "#57534e", "#4b5563", "#334155", "#0f172a"][e]);
     if(f === "c"){
       const flesh = toon(e < 4 ? "#3b2a4a" : "#1c1a2e"), gl = glowMat(CRE.glow[e]);
@@ -845,13 +892,18 @@ const R3D = (() => {
 
   // ---- décor par époque : arbres, rochers, ruines… (bas poly) ----
   function prop(kind, sc, era){
-    const g = new T.Group(), r = (n) => (Math.sin(n*12.9898)*43758.5453) % 1;
-    const leaf = toon(["#4f6b2a", "#3f5a2a", "#2f5a3a", "#2e4f3a", "#4a5a30", "#57534e", "#4d5d33", "#5a6a40", "#5b3fa0"][era]), trunk = toon("#6b4a2e");
-    if(kind === "pine"){ cyl(g, trunk, 0, 12, 0, 4, 24); for(let i = 0; i < 3; i++) cone(g, leaf, 0, 30 + i*16, 0, 24 - i*6, 30, 0, 0, 7); }
-    else if(kind === "oak"){ cyl(g, trunk, 0, 18, 0, 5, 36, 0.8); ball(g, leaf, 0, 48, 0, 44, 36, 40, 8); ball(g, leaf, 14, 40, 6, 28, 24, 26, 7); ball(g, leaf, -14, 42, -6, 30, 26, 28, 7); }
-    else if(kind === "palm"){ for(let i = 0; i < 5; i++) cyl(g, trunk, i*1.5, 6 + i*11, 0, 3.5, 12, 0.9, -0.05); for(let i = 0; i < 6; i++) box(g, leaf, Math.cos(i)*14 + 8, 58, Math.sin(i)*14, 30, 2, 8, 0, -i, -0.4); }
-    else if(kind === "cypress"){ cyl(g, trunk, 0, 5, 0, 3, 10); ball(g, leaf, 0, 40, 0, 20, 70, 20, 7); }
-    else if(kind === "dead"){ cyl(g, toon("#3f3327"), 0, 22, 0, 4, 44, 0.6); cyl(g, toon("#3f3327"), 6, 38, 0, 2, 22, 0.5, -0.8); cyl(g, toon("#3f3327"), -6, 32, 0, 2, 18, 0.5, 0.9); }
+    const g = new T.Group();
+    const leafC = ["#4f6b2a", "#3f5a2a", "#2f5a3a", "#2e4f3a", "#4a5a30", "#57534e", "#4d5d33", "#5a6a40", "#5b3fa0"][era], leaf = toon(leafC, {rim: 0.7}), leaf2 = toon(shade(leafC, 1.25), {rim: 0.7}), trunk = toon("#5a3f2c", {rim: 0.5});
+    const seed = Math.floor(sc*1000) % 97;
+    const twist = (h, bend) => tubeG([[0, 0, 0], [bend*0.3, h*0.35, bend*0.2], [-bend*0.4, h*0.7, -bend*0.1], [bend*0.2, h, 0]], 5.5, 2.5, 12, 7);
+    if(kind === "pine"){ mesh(g, twist(30, 3), trunk); for(let i = 0; i < 4; i++) mesh(g, latheG([[1, 0], [22 - i*4.5, 4], [17 - i*4, 9], [0.5, 26 - i*3]], 9), i % 2 ? leaf : leaf2, (i % 2 - 0.5)*2, 22 + i*13, 0, 0, i*0.7, 0); }
+    else if(kind === "oak"){ mesh(g, twist(36, 8), trunk); mesh(g, tubeG([[2, 24, 0], [12, 34, 4], [20, 40, 2]], 3, 1.2, 8, 6), trunk); mesh(g, tubeG([[-1, 28, 0], [-12, 36, -3], [-18, 44, 0]], 3, 1.2, 8, 6), trunk);
+      for(const [x, y, z, r] of [[0, 50, 0, 22], [16, 44, 6, 15], [-15, 46, -5, 16], [6, 60, -4, 14], [-6, 40, 9, 12]]) mesh(g, blobG(seed + x, 0.14), x > 0 ? leaf : leaf2, x, y, z).scale.setScalar(r*2); }
+    else if(kind === "palm"){ mesh(g, tubeG([[0, 0, 0], [4, 20, 0], [12, 40, 0], [20, 56, 0]], 4, 2.5, 12, 7), trunk); for(let i = 0; i < 7; i++){ const a = i*0.9; mesh(g, tubeG([[20, 56, 0], [20 + Math.cos(a)*16, 62, Math.sin(a)*16], [20 + Math.cos(a)*30, 50, Math.sin(a)*30]], 3, 0.5, 8, 4), leaf); } }
+    else if(kind === "cypress"){ mesh(g, twist(14, 1), trunk); mesh(g, latheG([[0.5, 0], [9, 8], [11, 30], [7, 56], [0.5, 72]], 10), leaf, 0, 8, 0); }
+    else if(kind === "dead"){ mesh(g, twist(46, 10), toon("#3f3327", {rim: 0.5})); for(const [a, h] of [[0.7, 30], [-0.9, 36], [2.4, 42]]) mesh(g, tubeG([[0, h, 0], [Math.cos(a)*12, h + 8, Math.sin(a)*12], [Math.cos(a)*22, h + 6, Math.sin(a)*22]], 2.2, 0.4, 8, 5), toon("#3f3327")); }
+    else if(kind === "rock"){ mesh(g, blobG(seed, 0.22), toon("#8b8378", {rim: 0.6}), 0, 7, 0).scale.set(32, 22, 26); }
+    else if(kind === "hay"){ mesh(g, latheG([[16, 0], [17, 6], [13, 15], [0.5, 20]], 12), toon("#b8913a", {rim: 0.6})); part(g, gTor(), toon("#7a5a2a"), 0, 8, 0, 33, 33, 6, Math.PI/2); }
     else if(kind === "rock"){ part(g, gIco(), toon("#8b8378"), 0, 8, 0, 30, 20, 24, 0.3, 0.5, 0); }
     else if(kind === "column"){ cyl(g, toon("#e7e5e4"), 0, 26, 0, 7, 52, 1, 0, 0, 10); box(g, toon("#d6d3d1"), 0, 54, 0, 18, 4, 18); }
     else if(kind === "fence"){ for(const x of [-16, 0, 16]) box(g, trunk, x, 10, 0, 3, 20, 3); box(g, trunk, 0, 14, 0, 40, 3, 2); box(g, trunk, 0, 7, 0, 40, 3, 2); }
@@ -905,7 +957,15 @@ const R3D = (() => {
     // sol
     groundMat = new T.MeshToonMaterial({color: C("#6b8f3a"), gradientMap: RAMP});
     ground = new T.Mesh(new T.PlaneGeometry(9000, 4000, 1, 1), groundMat); ground.rotation.x = -Math.PI/2; ground.position.set(1300, 0, -1700); ground.receiveShadow = true; scene.add(ground);
-    const lane = new T.Mesh(new T.PlaneGeometry(W + 800, 90), new T.MeshToonMaterial({color: C("#8a6f4a"), gradientMap: RAMP})); lane.rotation.x = -Math.PI/2; lane.position.set(W/2, 0.5, 5); lane.receiveShadow = true; scene.add(lane); scene.userData.lane = lane;
+    const lane = new T.Mesh(new T.PlaneGeometry(W + 800, 96), new T.MeshToonMaterial({color: C("#3a3430"), gradientMap: RAMP})); lane.rotation.x = -Math.PI/2; lane.position.set(W/2, 0.3, 5); lane.receiveShadow = true; scene.add(lane); scene.userData.lane = lane;
+    // dalles de pierre biseautées (une seule géométrie instanciée) + joints lumineux
+    const tw = 56, td = 42, tileG = hullG([[-tw/2 + 4, -td/2], [tw/2 - 4, -td/2], [tw/2, -td/2 + 4], [tw/2, td/2 - 4], [tw/2 - 4, td/2], [-tw/2 + 4, td/2], [-tw/2, td/2 - 4], [-tw/2, -td/2 + 4]], 3, 1.2);
+    const nx = Math.ceil((W + 800)/(tw + 3)), tiles = new T.InstancedMesh(tileG, new T.MeshToonMaterial({color: 0xffffff, gradientMap: RAMP}), nx*2), mtx = new T.Matrix4(), q = new T.Quaternion(), e3 = new T.Euler(), col = new T.Color();
+    let n = 0; for(let r = 0; r < 2; r++) for(let i = 0; i < nx; i++){ const x = -400 + i*(tw + 3) + (r ? tw/2 : 0), z = r ? -21.5 : 24; e3.set(-Math.PI/2, 0, (Math.random() - 0.5)*0.04); q.setFromEuler(e3);
+      mtx.compose(new T.Vector3(x, 1.2 + Math.random()*0.6, z), q, new T.Vector3(1, 1, 1)); tiles.setMatrixAt(n, mtx); col.setRGB(0.74 + Math.random()*0.12, 0.72 + Math.random()*0.1, 0.7 + Math.random()*0.1); tiles.setColorAt(n, col); n++; }
+    tiles.receiveShadow = true; scene.add(tiles); scene.userData.tiles = tiles;
+    const seams = new T.Group(); for(let i = 0; i < 26; i++){ const x = -300 + Math.random()*(W + 600), L = 40 + Math.random()*140; const m = new T.Mesh(gBox(), new T.MeshBasicMaterial({color: 0x86efac})); m.scale.set(L, 0.6, 1.4); m.position.set(x, 1.5, (Math.random() < 0.5 ? 1.5 : -45 + Math.random()*4)); seams.add(m); }
+    scene.add(seams); scene.userData.seams = seams;
     fogC = new T.Color("#bcd6f0"); scene.fog = new T.Fog(fogC, 1400, 4200);
     // particules
     partGeo = new T.BufferGeometry(); pa = new Float32Array(PMAX*3); pc = new Float32Array(PMAX*3); ps = new Float32Array(PMAX); palpha = new Float32Array(PMAX);
@@ -930,16 +990,20 @@ const R3D = (() => {
 
   // environnement (époque + races) : décor reconstruit quand il change
   function buildEnv(era, fp, fe){
-    if(envGroup){ scene.remove(envGroup); } envGroup = new T.Group(); scene.add(envGroup);
+    if(envGroup){ scene.remove(envGroup); } envGroup = new T.Group(); scene.add(envGroup); ambAnim = [];
     const E = ERAS[era], rnd = mulberry(era*977 + 13);
-    groundMat.color = C(lerpC(E.grass || "#6b8f3a", "#3a3a32", 0.45)); scene.userData.lane.material.color = C(lerpC(E.ground[0], "#8a6f4a", 0.3));
+    groundMat.color = C(lerpC(E.grass || "#6b8f3a", "#3a3a32", 0.45)); scene.userData.lane.material.color = C(shade(lerpC(E.ground[0], "#5a5048", 0.5), 0.7));
+    scene.userData.tiles.material.color = C(lerpC(["#b5a58a", "#d8cdb8", "#a8a29e", "#b8a58a", "#a8a29e", "#8a8378", "#8a8a8a", "#9a9a9a", "#c8d0dc"][era], "#9a948a", 0.3));
+    for(const m of scene.userData.seams.children) m.material.color.set(era >= 7 ? "#67e8f9" : era >= 5 ? "#fb923c" : CRE.glow[Math.min(8, era + 2)]);
     // montagnes lointaines (silhouettes toon)
     const mcol = [lerpC(E.far, "#8fa8c8", 0.55), lerpC(E.mid, "#6f8aa8", 0.4)];
     for(let layer = 0; layer < 2; layer++){
       const z = layer ? -1500 : -2600, n = 9;
       for(let i = 0; i < n; i++){ const x = -900 + i*(W + 1800)/n + rnd()*200, h = (layer ? 260 : 520)*(0.6 + rnd()*0.7), w = (layer ? 520 : 900)*(0.7 + rnd()*0.6);
-        const m = new T.Mesh(gCone(6), toon(mcol[layer])); m.scale.set(w, h, w*0.6); m.position.set(x, h/2 - 10, z + rnd()*200); m.rotation.y = rnd()*3; envGroup.add(m); }
+        const m = new T.Mesh(peakG(Math.floor(rnd()*50)), toon(mcol[layer], {rim: 0.5})); m.scale.set(w, h, w*0.6); m.position.set(x, h/2 - 10, z + rnd()*200); m.rotation.y = rnd()*3; envGroup.add(m); }
     }
+    for(let i = 0; i < 6; i++){ const fr = new T.Group(), r = 40 + rnd()*70; mesh(fr, blobG(i + 20, 0.25), toon(mcol[1], {rim: 0.7}), 0, 0, 0).scale.set(r*2, r*0.9, r*1.6);
+      mesh(fr, latheG([[r*0.9, 0], [r*0.5, -r*0.8], [0.5, -r*1.8]], 8), toon(shade(mcol[1], 0.8)), 0, -r*0.2, 0); fr.position.set(-200 + rnd()*(W + 400), 380 + rnd()*300, -700 - rnd()*700); fr.userData.ph = rnd()*6; envGroup.add(fr); ambAnim.push({type: "float", o: fr, y0: fr.position.y}); }
     // décor par époque
     const kinds = ERA_PROPS[era];
     for(let i = 0; i < 70; i++){
@@ -949,7 +1013,6 @@ const R3D = (() => {
     }
     for(let i = 0; i < 40; i++){ const p = prop("grass", 0.8 + rnd()*0.6, era); p.position.set(rnd()*W, 0, 70 + rnd()*160); envGroup.add(p); }
     // ambiance de chaque race (une moitié du champ chacune)
-    ambAnim = [];
     for(const [f, x0, x1] of [[fp, 0, W/2], [fe, W/2, W]]){
       for(let i = 0; i < 4; i++){ const x = x0 + 120 + rnd()*(x1 - x0 - 240), z = -260 - rnd()*500; const a = ambient(f, era, rnd); a.position.set(x, 0, z); envGroup.add(a); }
     }
@@ -1043,6 +1106,7 @@ const R3D = (() => {
       else if(a.type === "sway") a.o.rotation.z = Math.sin(t*0.8 + a.ph)*0.04;
       else if(a.type === "howl"){ const P = parts(a.o); if(P.head) P.head.rotation.z = Math.max(0, Math.sin(t*0.5 + a.ph))*0.9; }
       else if(a.type === "gear") a.o.rotation.z = t*0.8;
+      else if(a.type === "float"){ a.o.position.y = a.y0 + Math.sin(t*0.4 + a.o.userData.ph)*12; a.o.rotation.y = t*0.05; }
       else if(a.type === "flag") a.o.rotation.y = Math.sin(t*3 + a.ph)*0.25;
     }
     // bases
