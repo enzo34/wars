@@ -13,12 +13,31 @@ const R3D = (() => {
   // ---------------- matériaux cel shading ----------------
   const RAMP = (() => { const d = new Uint8Array([90, 90, 90, 255, 170, 170, 170, 255, 255, 255, 255, 255]);
     const t = new T.DataTexture(d, 3, 1, T.RGBAFormat); t.minFilter = t.magFilter = T.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; })();
+  // ombrage façon animé : deux tons francs, ombre teintée (violet-bleu), liseré lumineux sur les bords, reflet en bande (cheveux, métal)
+  const AU = {uLight: {value: new T.Color(1, 1, 1)}, uShadow: {value: new T.Color(0.62, 0.56, 0.78)}, uRimCol: {value: new T.Color(1, 0.95, 0.88)}, uSunI: {value: 1}};
+  const ANIME_FRAG = `
+    vec3 Vd = normalize(vViewPosition);
+    float dl = dot(reflectedLight.directDiffuse, vec3(0.299,0.587,0.114)) / max(0.0005, dot(diffuseColor.rgb, vec3(0.299,0.587,0.114)) * uSunI);
+    float band = smoothstep(0.3, 0.38, dl);
+    vec3 col = mix(diffuseColor.rgb * uShadow, diffuseColor.rgb * uLight, band);
+    float fr = 1.0 - clamp(dot(normal, Vd), 0.0, 1.0);
+    col += uRimCol * smoothstep(0.62, 0.8, fr) * uRim * (0.35 + 0.65*band);
+    #if NUM_DIR_LIGHTS > 0
+      vec3 Hh = normalize(directionalLights[0].direction + Vd);
+      col += uRimCol * smoothstep(0.985, 0.99, dot(normal, Hh)) * uSpec * band;
+    #endif
+    vec3 outgoingLight = col + totalEmissiveRadiance;`;
   const MATS = new Map();
   function toon(color, o = {}){
-    const key = "t" + color + (o.em || "") + (o.ei || "");
+    const key = "t" + color + (o.em || "") + (o.ei || "") + (o.spec || "") + (o.map ? o.map.uuid : "") + (o.rim ?? "");
     let m = MATS.get(key); if(m) return m;
-    m = new T.MeshToonMaterial({color: new T.Color(color), gradientMap: RAMP});
+    m = new T.MeshToonMaterial({color: new T.Color(color), gradientMap: RAMP, map: o.map || null});
     if(o.em){ m.emissive = new T.Color(o.em); m.emissiveIntensity = o.ei || 1; }
+    const rimV = o.rim ?? 0.55, specV = o.spec || 0;
+    m.onBeforeCompile = sh => { Object.assign(sh.uniforms, AU, {uRim: {value: rimV}, uSpec: {value: specV}});
+      sh.fragmentShader = "uniform vec3 uLight; uniform vec3 uShadow; uniform vec3 uRimCol; uniform float uSunI; uniform float uRim; uniform float uSpec;\n" +
+        sh.fragmentShader.replace("vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;", ANIME_FRAG); };
+    m.customProgramCacheKey = () => "anime";
     MATS.set(key, m); return m;
   }
   function glowMat(color){ const key = "g" + color; let m = MATS.get(key); if(m) return m;
@@ -48,7 +67,7 @@ const R3D = (() => {
   function pivot(parent, name, x = 0, y = 0, z = 0){ const g = new T.Group(); g.name = name; g.position.set(x, y, z); parent.add(g); return g; }
 
   // fusion des maillages d'un même groupe par matériau (moins d'appels de dessin) + contour
-  function withONormal(g){ const p = g.attributes.position, n = new Float32Array(p.count*3), v = new T.Vector3();
+  function withONormal(g){ if(g.userData.smoothN){ g.setAttribute("onormal", g.attributes.normal.clone()); return g; } const p = g.attributes.position, n = new Float32Array(p.count*3), v = new T.Vector3();
     for(let i = 0; i < p.count; i++){ v.set(p.getX(i), p.getY(i), p.getZ(i)); if(v.lengthSq() < 1e-8) v.set(0, 1, 0); v.normalize(); n[i*3] = v.x; n[i*3+1] = v.y; n[i*3+2] = v.z; }
     g.setAttribute("onormal", new T.BufferAttribute(n, 3)); return g; }
   function mergeGroup(group){
@@ -80,6 +99,122 @@ const R3D = (() => {
   const shade = (h, k) => { const c = C(h); c.multiplyScalar(k); return hex(c); };
   const lerpC = (a, b, t) => hex(C(a).lerp(C(b), t));
   const SKIN = ["#f1c7a5", "#e8b48f", "#c98d64", "#8d5a3b"];
+
+  // ===================================================================
+  //  SCULPTURE : volumes de révolution, mèches et tubes effilés, visage peint
+  // ===================================================================
+  // profil [[rayon, y], …] tourné autour de Y ; sx/sz : écrasement (profondeur / largeur) ; arc partiel possible
+  function latheG(prof, seg = 16, sx = 1, sz = 1, phiS = 0, phiL = Math.PI*2){
+    const g = new T.LatheGeometry(prof.map(([r, y]) => new T.Vector2(Math.max(0.0005, r), y)), seg, phiS, phiL);
+    g.scale(sx, 1, sz); g.computeVertexNormals(); g.userData.smoothN = true; return g; }
+  // tube effilé le long d'une courbe (mèches, cordons, membres courbés)
+  function tubeG(pts, r0, r1 = r0*0.2, seg = 14, rad = 6){
+    const curve = new T.CatmullRomCurve3(pts.map(p => new T.Vector3(...p))), fr = curve.computeFrenetFrames(seg, false);
+    const pos = [], nor = [], idx = [];
+    for(let i = 0; i <= seg; i++){ const t = i/seg, c = curve.getPointAt(t), r = r0 + (r1 - r0)*Math.pow(t, 1.3), N = fr.normals[i], B = fr.binormals[i];
+      for(let j = 0; j <= rad; j++){ const a = j/rad*Math.PI*2, nx = Math.cos(a)*N.x + Math.sin(a)*B.x, ny = Math.cos(a)*N.y + Math.sin(a)*B.y, nz = Math.cos(a)*N.z + Math.sin(a)*B.z;
+        pos.push(c.x + nx*r, c.y + ny*r, c.z + nz*r); nor.push(nx, ny, nz); } }
+    for(let i = 0; i < seg; i++) for(let j = 0; j < rad; j++){ const a = i*(rad + 1) + j, b = a + rad + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+    const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new T.Float32BufferAttribute(nor, 3)); g.setIndex(idx); g.userData.smoothN = true; return g; }
+  const mesh = (p, g, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const m = new T.Mesh(g, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); p.add(m); return m; };
+  // tête façon animé : menton fin, joues arrondies, visage peint (grands yeux, sourcils, bouche)
+  const FACES = new Map();
+  function faceTex(skin, iris, brow, fem){
+    const key = skin + iris + brow + fem; let t = FACES.get(key); if(t) return t;
+    const c = document.createElement("canvas"); c.width = 512; c.height = 256; const x = c.getContext("2d");
+    x.fillStyle = skin; x.fillRect(0, 0, 512, 256);
+    for(const dz of [-17, 17]){ const ex = 256 + dz, ey = 142;
+      x.fillStyle = "#fff"; x.beginPath(); x.ellipse(ex, ey, 7, 10, 0, 0, 7); x.fill();
+      const g = x.createLinearGradient(0, ey - 9, 0, ey + 9); g.addColorStop(0, shade(iris, 0.45)); g.addColorStop(0.55, iris); g.addColorStop(1, lerpC(iris, "#ffffff", 0.45));
+      x.fillStyle = g; x.beginPath(); x.ellipse(ex + (dz < 0 ? 1 : -1), ey + 1, 5.6, 8.6, 0, 0, 7); x.fill();
+      x.fillStyle = "#120a14"; x.beginPath(); x.ellipse(ex + (dz < 0 ? 1 : -1), ey + 1, 2.4, 4.2, 0, 0, 7); x.fill();
+      x.fillStyle = "#fff"; x.beginPath(); x.arc(ex - 1.5, ey - 3, 1.9, 0, 7); x.fill(); x.beginPath(); x.arc(ex + 2, ey + 4, 0.9, 0, 7); x.fill();
+      x.strokeStyle = "#1a1020"; x.lineWidth = 2.6; x.beginPath(); x.ellipse(ex, ey + 1, 8, 10.5, 0, Math.PI*1.08, Math.PI*1.92); x.stroke();   // cils
+      if(fem){ x.lineWidth = 1.4; x.beginPath(); x.moveTo(ex + (dz < 0 ? -8 : 8), ey - 6); x.lineTo(ex + (dz < 0 ? -11 : 11), ey - 9); x.stroke(); }
+      x.strokeStyle = brow; x.lineWidth = 2; x.beginPath(); x.moveTo(ex - 7, ey - 16); x.quadraticCurveTo(ex, ey - 19, ex + 7, ey - 16); x.stroke();
+      x.fillStyle = "rgba(255,120,130,.25)"; x.beginPath(); x.ellipse(ex + (dz < 0 ? -2 : 2), ey + 15, 6, 2.5, 0, 0, 7); x.fill(); }
+    x.strokeStyle = "#7a3a3a"; x.lineWidth = 1.6; x.beginPath(); x.moveTo(252, 178); x.quadraticCurveTo(256, 180, 260, 178); x.stroke();
+    t = new T.CanvasTexture(c); t.anisotropy = 4; FACES.set(key, t); return t;
+  }
+  function headG(){ return geo("animeHead", () => { const g = new T.SphereGeometry(0.5, 28, 20), p = g.attributes.position;
+    for(let i = 0; i < p.count; i++){ let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      if(y < 0){ const k = Math.pow(-y/0.5, 1.6); x *= 1 - 0.22*k; z *= 1 - 0.38*k; if(x > 0) x += 0.06*k*(x/0.5); y *= 1 + 0.12*k; }   // mâchoire fine, menton en avant
+      if(x < 0) x *= 1.08;                                                                                                          // crâne
+      p.setXYZ(i, x, y, z); }
+    g.computeVertexNormals(); g.userData.smoothN = true; return g; }); }
+  function kiteShieldG(){ return geo("kite", () => { const sh = new T.Shape(); sh.moveTo(0, 0.2); sh.quadraticCurveTo(0.13, 0.2, 0.14, 0.08); sh.quadraticCurveTo(0.12, -0.12, 0, -0.26); sh.quadraticCurveTo(-0.12, -0.12, -0.14, 0.08); sh.quadraticCurveTo(-0.13, 0.2, 0, 0.2);
+    const g = new T.ExtrudeGeometry(sh, {depth: 0.02, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.012, bevelSegments: 2, curveSegments: 10}); g.translate(0, 0, -0.01); g.computeVertexNormals(); return g; }); }
+
+  // ---- personnage sculpté façon animé (référence : fantassine du Moyen Âge) ----
+  function animeKnight(o){
+    const root = new T.Group(), body = pivot(root, "body", 0, 0.5, 0);
+    const skin = toon(o.skin || "#f6d3bd", {rim: 0.4}), suit = toon(o.suit || "#2b2a3d"), steel = toon(o.steel || "#d9dce6", {spec: 0.9, rim: 0.7}), steelD = toon(shade(o.steel || "#d9dce6", 0.62), {spec: 0.6});
+    const gold = toon("#d8b25a", {spec: 1}), team = toon(o.team || "#3b82f6"), teamD = toon(shade(o.team || "#3b82f6", 0.55)), leather = toon("#5a3b2c"), hairM = toon(o.hair || "#e8e6f2", {spec: 0.8, rim: 0.6});
+    // jambes : cuisse galbée, genouillère, botte à revers
+    for(const [nm, z] of [["legR", -0.06], ["legL", 0.06]]){
+      const L = pivot(root, nm, 0, 0.5, z);
+      mesh(L, latheG([[0.04, -0.26], [0.052, -0.18], [0.06, -0.06], [0.058, 0.0]], 14, 0.95, 1), suit);
+      mesh(L, latheG([[0.05, -0.12], [0.064, -0.06], [0.066, 0.02], [0.05, 0.03]], 14, 1, 1, Math.PI*0.5, Math.PI), steel);      // cuissard (avant)
+      const sh = pivot(L, nm + "2", 0, -0.26, 0);
+      ball(sh, steel, 0.025, 0.0, 0, 0.07, 0.065, 0.07, 12);                                                                       // genouillère
+      mesh(sh, latheG([[0.036, -0.2], [0.042, -0.12], [0.046, -0.03], [0.04, 0.0]], 14), suit);
+      mesh(sh, latheG([[0.034, -0.235], [0.038, -0.17], [0.042, -0.09], [0.05, -0.06], [0.048, -0.045]], 14, 1.05, 1), steelD);   // botte à revers
+      ball(sh, steelD, 0.032, -0.228, 0, 0.1, 0.04, 0.066, 10);                                                                     // pied
+    }
+    // buste : bassin, taille fine, poitrine, épaules
+    const tor = pivot(body, "torso", 0, 0, 0);
+    mesh(tor, latheG([[0.11, -0.02], [0.122, 0.03], [0.1, 0.12], [0.108, 0.2], [0.122, 0.26], [0.12, 0.31], [0.07, 0.35], [0.035, 0.37]], 18, 0.72, 1), suit);
+    mesh(tor, latheG([[0.104, 0.15], [0.116, 0.2], [0.13, 0.26], [0.128, 0.31], [0.09, 0.345]], 18, 0.8, 1.02, Math.PI*0.42, Math.PI*1.16), steel);   // plastron
+    mesh(tor, tubeG([[0.06, 0.27, -0.09], [0.098, 0.25, 0], [0.06, 0.27, 0.09]], 0.008, 0.008, 10, 5), gold);                        // liseré doré
+    part(tor, gTor(), leather, 0, 0.055, 0, 0.235, 0.25, 0.13, Math.PI/2); box(tor, gold, 0.088, 0.055, 0, 0.012, 0.04, 0.05);          // ceinture + boucle
+    // tabard aux couleurs du camp (devant) et pans de jupe
+    mesh(tor, latheG([[0.115, 0.05], [0.13, -0.05], [0.15, -0.2]], 16, 0.78, 1.02, Math.PI*0.38, Math.PI*0.44), team);
+    mesh(tor, latheG([[0.117, 0.05], [0.14, -0.05], [0.165, -0.17]], 16, 0.8, 1.04, Math.PI*1.1, Math.PI*0.8), teamD);
+    mesh(tor, tubeG([[0.118, 0.04, -0.05], [0.14, -0.08, 0], [0.118, 0.04, 0.05]], 0.006, 0.006, 8, 4), gold);
+    // épaulières en lamelles
+    for(const z of [-1, 1]){ for(let i = 0; i < 3; i++) mesh(tor, latheG([[0.075 - i*0.01, -0.02], [0.08 - i*0.01, 0.0], [0.06 - i*0.012, 0.03], [0.001, 0.045 - i*0.006]], 14, 1, 1), i ? steelD : steel, -0.005, 0.32 - i*0.028, z*(0.145 + i*0.005), z*0.35, 0, 0); }
+    // cape (dos), ondule pendant la marche
+    const cp = pivot(tor, "cape", -0.06, 0.33, 0);
+    mesh(cp, latheG([[0.1, 0.0], [0.15, -0.15], [0.2, -0.38], [0.23, -0.6]], 18, 0.55, 1.1, Math.PI*0.62, Math.PI*0.76), team);
+    mesh(cp, latheG([[0.098, 0.0], [0.148, -0.15], [0.198, -0.38], [0.228, -0.6]], 18, 0.53, 1.08, Math.PI*0.62, Math.PI*0.76), teamD).material = teamD;
+    mesh(cp, tubeG([[0, 0.01, -0.11], [0.03, 0.02, 0], [0, 0.01, 0.11]], 0.012, 0.012, 10, 6), gold);
+    // tête, cou
+    cyl(tor, skin, 0.005, 0.38, 0, 0.032, 0.07, 1, 0, 0, 10);
+    const hd = pivot(tor, "head", 0.012, 0.41, 0);
+    const face = toon("#ffffff", {map: faceTex(o.skin || "#f6d3bd", o.iris || "#4f7cff", o.brow || "#9a95b0", true), rim: 0.35});
+    mesh(hd, headG(), face, 0.0, 0.085, 0).scale.set(0.155, 0.175, 0.15);
+    ball(hd, skin, 0.002, 0.08, -0.075, 0.02, 0.035, 0.012, 8); ball(hd, skin, 0.002, 0.08, 0.075, 0.02, 0.035, 0.012, 8);              // oreilles
+    // chevelure : calotte, frange en mèches, mèches latérales, queue de cheval
+    mesh(hd, new T.SphereGeometry(0.087, 20, 14, 0, Math.PI*2, 0, Math.PI*0.42), hairM, -0.005, 0.098, 0);
+    mesh(hd, new T.SphereGeometry(0.088, 20, 14, Math.PI*1.25, Math.PI*1.5, Math.PI*0.3, Math.PI*0.45), hairM, -0.008, 0.092, 0);
+    for(let i = 0; i < 7; i++){ const z = -0.06 + i*0.02, L = 0.05 + (i % 3)*0.01;
+      mesh(hd, tubeG([[0.02, 0.17, z*0.8], [0.075, 0.15, z], [0.085, 0.13 - L*0.4, z*1.05], [0.08, 0.15 - L, z*1.1]], 0.016, 0.002, 10, 6), hairM); }
+    for(const sd of [-1, 1]) mesh(hd, tubeG([[0.03, 0.15, sd*0.075], [0.06, 0.1, sd*0.088], [0.065, 0.02, sd*0.085], [0.05, -0.05, sd*0.07]], 0.018, 0.003, 12, 6), hairM);
+    for(let i = 0; i < 5; i++){ const z = -0.05 + i*0.025; mesh(hd, tubeG([[-0.04, 0.15, z], [-0.085, 0.09, z*1.2], [-0.09, 0.0, z*1.1], [-0.07, -0.06, z]], 0.02, 0.004, 12, 6), hairM); }
+    const pony = pivot(hd, "pony", -0.07, 0.15, 0);
+    ball(pony, toon("#b5303a"), 0, 0, 0, 0.035, 0.03, 0.05, 8);                                                                     // ruban
+    mesh(pony, tubeG([[0, 0, 0], [-0.06, -0.02, 0], [-0.1, -0.12, 0.01], [-0.09, -0.26, 0], [-0.07, -0.34, -0.01]], 0.034, 0.004, 16, 8), hairM);
+    // diadème
+    mesh(hd, tubeG([[0.045, 0.165, -0.07], [0.09, 0.15, 0], [0.045, 0.165, 0.07]], 0.006, 0.006, 10, 5), gold); ball(hd, glowMat("#7dd3fc"), 0.092, 0.15, 0, 0.014);
+    // bras : épaule, coude, gantelet, main
+    for(const [nm, z] of [["armB", -0.15], ["armF", 0.15]]){
+      const A = pivot(tor, nm, 0, 0.31, z);
+      mesh(A, latheG([[0.03, -0.2], [0.036, -0.12], [0.04, -0.04], [0.035, 0.0]], 12), suit);
+      const fa = pivot(A, nm + "2", 0, -0.2, 0);
+      ball(fa, steel, 0, 0, 0, 0.055, 0.05, 0.055, 10);
+      mesh(fa, latheG([[0.034, -0.14], [0.044, -0.11], [0.04, -0.04], [0.032, 0.0]], 12), steel);                                  // gantelet évasé
+      ball(fa, steelD, 0.005, -0.165, 0, 0.05, 0.055, 0.045, 10); cyl(fa, steelD, 0.02, -0.155, z > 0 ? -0.02 : 0.02, 0.008, 0.035, 1, -0.6);   // main + pouce
+      if(nm === "armF"){ const w = pivot(fa, "weapon", 0.005, -0.165, 0);
+        box(w, steel, 0, -0.27, 0, 0.012, 0.42, 0.045); box(w, toon("#f8fafc", {spec: 1}), 0, -0.27, 0, 0.004, 0.4, 0.05);              // lame + fil
+        cone(w, steel, 0, -0.5, 0, 0.022, 0.05, Math.PI, 0, 4);
+        mesh(w, tubeG([[0, -0.05, -0.07], [0, -0.035, 0], [0, -0.05, 0.07]], 0.01, 0.006, 8, 6), gold);                              // garde
+        cyl(w, leather, 0, 0.0, 0, 0.011, 0.08); ball(w, glowMat("#7dd3fc"), 0, 0.05, 0, 0.022); }
+      else { const shp = mesh(fa, kiteShieldG(), team, 0.02, -0.11, -0.03, 0, Math.PI/2, 0); shp.scale.setScalar(0.85);
+        const rimS = mesh(fa, kiteShieldG(), steel, 0.02, -0.11, -0.032, 0, Math.PI/2, 0); rimS.scale.set(0.92, 0.92, 0.6);
+        mesh(fa, tubeG([[0.022, -0.04, 0], [0.022, -0.18, 0]], 0.008, 0.008, 4, 5), gold, 0, 0, 0.012); }
+    }
+    root.userData.kind = "biped"; return root;
+  }
 
   // ===================================================================
   //  MODÈLES — tous orientés vers +X, hauteur normalisée ≈ 1
@@ -324,6 +459,7 @@ const R3D = (() => {
     const e = Math.min(d.era, 8), k = d.k, f = d.fac || "h", v = d.visual;
     if(f === "h"){
       const G0 = HUMAN_GEAR[e];
+      if(e === 2 && k === 0 && !d.boss) return animeKnight({team});
       const sol = (wp) => humanoid({skin: G0.skin, cloth: G0.cloth, pants: G0.pants, armor: G0.armor, helm: G0.helm, weapon: wp, shield: G0.shield && k === 0, cape: G0.cape, pack: G0.pack, bayonet: G0.bayonet && k === 0, hair: G0.hair, team, glow: G0.glow});
       if(k < 2) return sol(G0.w[k]);
       if(k === 2){
@@ -424,6 +560,7 @@ const R3D = (() => {
       if(P.torso) P.torso.rotation.z = (P.torso.userData.h0) + (p > 0 && !ranged ? -Math.sin(p*Math.PI)*0.25 : 0);
       if(P.cape) P.cape.rotation.z = -0.15 - (mv ? 0.25 + Math.sin(ph*2)*0.08 : Math.sin(t*1.6)*0.05);
       if(P.tail) P.tail.rotation.z = Math.sin(t*3)*0.25;
+      if(P.pony) P.pony.rotation.z = (mv ? 0.25 + Math.sin(ph*2)*0.12 : Math.sin(t*1.8)*0.06) + (p > 0 ? 0.3 : 0);
       if(P.wingL){ const f = Math.sin(t*2.5)*0.15; P.wingL.rotation.x = f; P.wingR.rotation.x = -f; }
     } else if(kind === "quad"){
       const a = mv ? 0.55 : 0;
@@ -703,10 +840,10 @@ const R3D = (() => {
     if(w !== W3 || h !== H3 || renderer.getPixelRatio() !== pr){ W3 = w; H3 = h; renderer.setPixelRatio(pr); renderer.setSize(w, h, false); camera.aspect = w/h; camera.updateProjectionMatrix(); } }
   const CAM = {dist: 0, cy: 0};
   function placeCamera(){
-    const vh = VIEW_H - VY0, cyw = GY - (VY0 + vh/2), D = (vh/2)/Math.tan(T.MathUtils.degToRad(camera.fov/2));
+    const vh = (VIEW_H - VY0)*VIEWZ, cyw = vh*0.23, D = (vh/2)/Math.tan(T.MathUtils.degToRad(camera.fov/2));
     const sh = G.shake > 0.2 ? G.shake : 0;
-    camera.position.set(G.cam + viewW/2 + (Math.random() - 0.5)*sh, cyw + 70 + (Math.random() - 0.5)*sh, D);
-    camera.lookAt(G.cam + viewW/2, cyw + 20, 0);
+    camera.position.set(G.cam + viewW/2 + (Math.random() - 0.5)*sh, cyw + 55 + (Math.random() - 0.5)*sh, D);
+    camera.lookAt(G.cam + viewW/2, cyw + 12, 0);
     CAM.dist = D; CAM.cy = cyw;
   }
   const V = new T.Vector3();
@@ -738,6 +875,9 @@ const R3D = (() => {
     hemi.color.set(lerpC("#5a6aa8", "#cfe3ff", L)); hemi.groundColor.set(lerpC("#1c1830", "#6a5a46", L)); hemi.intensity = 0.32 + 0.22*L;
     rim.intensity = 0.18 + 0.3*night; rim.color.set(night > 0.5 ? "#8fb3ff" : "#ffffff");
     renderer.shadowMap.enabled = QUALITY > 0; sun.castShadow = QUALITY > 0;
+    AU.uSunI.value = sun.intensity;
+    AU.uLight.value.set(lerpC(lerpC("#6f7cb8", "#fff6ea", L), "#ffc89a", dusk*0.6)); AU.uShadow.value.set(lerpC(lerpC("#2c2c58", "#8f84b8", L), "#9a6a8a", dusk*0.5));
+    AU.uRimCol.value.set(night > 0.5 ? "#9fc0ff" : lerpC("#fff1dc", "#ffb27a", dusk));
     for(const c of cloudGroup.children){ c.position.x += c.userData.v*0.016; if(c.position.x > W + 1600) c.position.x = -1600; c.material.color.set(lerpC(lerpC("#2a3160", "#ffffff", L), "#ffc7a0", dusk*0.7)); }
     for(const a of ambAnim){ const t = G.t;
       if(a.type === "tent"){ let i = 0; a.o.traverse(x => { if(x.name === "seg"){ x.rotation.z = Math.sin(t*0.6 + a.ph + i*0.5)*0.22; i++; } }); }
@@ -768,7 +908,7 @@ const R3D = (() => {
       let o = umap.get(u); if(!o){ o = instance(u.def, s.team); umap.set(u, o); scene.add(o); }
       seen.add(u);
       const z = ((u.id*37) % 9 - 4)*7 + (u.def.boss ? -10 : 0);
-      o.position.set(u.x, 0, z); o.rotation.y = s.dir > 0 ? 0 : Math.PI;
+      o.position.set(u.x, 0, z); o.rotation.y = s.dir > 0 ? -0.45 : Math.PI + 0.45;
       const lv = u.lvl >= 4 ? 1.16 : u.lvl >= 2 ? 1.06 : 1; o.scale.setScalar(lv);
       const inner = o.children[0]; inner.rotation.z = 0; inner.position.y = 0;
       animate(inner.children[0], u, s, s.dir);
@@ -831,15 +971,24 @@ const R3D = (() => {
     const w = canvas.width, h = canvas.height; iconR.setSize(w, h, false);
     let o; if(isTurret) o = turretModel(d, team); else o = instance(d, team);
     iconScene.add(o);
-    if(!isTurret){ const u = {id: 1, x: 0, walk: animT*0.35, moving: animT !== undefined, atk: 0, def: d}; const inner = o.children[0]; animate(inner.children[0], u, {dir: 1}, 1); o.rotation.y = 0.45; }
+    if(!isTurret){ const u = {id: 1, x: 0, walk: animT*0.35, moving: animT !== undefined, atk: 0, def: d}; const inner = o.children[0]; animate(inner.children[0], u, {dir: 1}, 1); o.rotation.y = -0.5; }
     else o.rotation.y = 0.5;
     const bb = new T.Box3().setFromObject(o), sz = bb.getSize(new T.Vector3()), ctr = bb.getCenter(new T.Vector3());
     const r = Math.max(sz.y*0.62, sz.x*0.5)*1.15, dist = r/Math.tan(T.MathUtils.degToRad(13));
     iconCam.aspect = w/h; iconCam.updateProjectionMatrix(); iconCam.position.set(ctr.x + dist*0.12, ctr.y + dist*0.12, ctr.z + dist); iconCam.lookAt(ctr.x, ctr.y, ctr.z);
-    iconR.setClearColor(0x000000, 0); OUTLINE.uniforms.uO.value = 1.1/(h/2); iconR.render(iconScene, iconCam);
+    iconR.setClearColor(0x000000, 0); OUTLINE.uniforms.uO.value = 1.1/(h/2);
+    const sv = [AU.uLight.value.clone(), AU.uShadow.value.clone(), AU.uRimCol.value.clone(), AU.uSunI.value];
+    AU.uLight.value.set("#fff6ea"); AU.uShadow.value.set("#8f84b8"); AU.uRimCol.value.set("#fff1dc"); AU.uSunI.value = iconLight.intensity;
+    iconR.render(iconScene, iconCam);
+    AU.uLight.value.copy(sv[0]); AU.uShadow.value.copy(sv[1]); AU.uRimCol.value.copy(sv[2]); AU.uSunI.value = sv[3];
     const x = canvas.getContext("2d"); x.clearRect(0, 0, w, h); x.drawImage(iconR.domElement, 0, 0, w, h);
     iconScene.remove(o); if(!isTurret) release(o);
     return true;
   }
-  return {render, ready, w2s, drawModelTo, init};
+  function debugView(canvas, d, team, yaw, zoomY){ if(!iconSetup()) return; const w = canvas.width, h = canvas.height; iconR.setSize(w, h, false);
+    const o = instance(d, team); iconScene.add(o); o.rotation.y = yaw; const bb = new T.Box3().setFromObject(o), sz = bb.getSize(new T.Vector3());
+    const cy = bb.min.y + sz.y*zoomY, r = sz.y*0.12; iconCam.aspect = w/h; iconCam.updateProjectionMatrix(); iconCam.position.set(0, cy, r/Math.tan(T.MathUtils.degToRad(13)) + sz.z); iconCam.lookAt(0, cy, 0);
+    AU.uLight.value.set("#fff6ea"); AU.uShadow.value.set("#8f84b8"); AU.uSunI.value = iconLight.intensity; OUTLINE.uniforms.uO.value = 1.1/(h/2);
+    iconR.setClearColor(0x2e2b3c, 1); iconR.render(iconScene, iconCam); canvas.getContext("2d").drawImage(iconR.domElement, 0, 0); iconScene.remove(o); release(o); }
+  return {render, ready, w2s, drawModelTo, init, debugView};
 })();

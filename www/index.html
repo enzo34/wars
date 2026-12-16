@@ -1144,13 +1144,13 @@ function palettize(c2d, w, h){
   c2d.putImageData(id,0,0);
 }
 const mini = document.getElementById("mini"), mctx = mini.getContext("2d");
-let scale = 1, viewW = 800, DPR = 1, vignette = null;
+let scale = 1, viewW = 800, DPR = 1, vignette = null; const VIEWZ = 0.74;
 function resize(){
   DPR = Math.min(DPR_CAP, window.devicePixelRatio||1);
   if(PIXEL){ const IH = {eco:300, normal:340, high:400}[QMODE] || 340; cv.height = IH; cv.width = Math.round(IH*innerWidth/Math.max(1,innerHeight)); }
   else { cv.width = Math.round(innerWidth*DPR); cv.height = Math.round(innerHeight*DPR); }
   PXR = cv.width/Math.max(1, innerWidth);
-  scale = cv.height/(VIEW_H-VY0); viewW = cv.width/scale;
+  scale = cv.height/((VIEW_H-VY0)*VIEWZ); viewW = cv.width/scale;   // VIEWZ < 1 : caméra plus proche (Æonfall 2)
   const mr = mini.getBoundingClientRect(); mini.width = Math.round(mr.width*DPR); mini.height = Math.round(mr.height*DPR);
   vignette = null;
 }
