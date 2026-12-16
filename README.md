@@ -1,4 +1,4 @@
-# Æonfall — La Guerre des Âges
+# Æonfall 2 — La Guerre des Âges (3D, cel shading)
 
 Tower defense évolutif en side-scroll, de la Préhistoire à l'ère moderne : Humains, Créatures, Vampires et Loups-garous. Un jeu Rubyx Studio.
 Jeu HTML5/Canvas en un seul fichier (`www/index.html`), empaqueté en application **Android**.
@@ -7,7 +7,7 @@ Jeu HTML5/Canvas en un seul fichier (`www/index.html`), empaqueté en applicatio
 1. Sur ton téléphone, télécharge l'APK :
    **https://github.com/enzo34/wars/raw/ccr-2b79d7df-9zvfgl/Aeonfall.apk**
 2. Ouvre le fichier et autorise « Installer des applis inconnues » si Android le demande.
-3. Lance **Æonfall** (plein écran, paysage, hors ligne).
+3. Lance **Æonfall 2** (plein écran, paysage, hors ligne).
 
 ### Recompiler l'APK
 Sans Android Studio ni SDK Google (Ubuntu/Debian) :
