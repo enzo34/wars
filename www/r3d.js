@@ -443,9 +443,11 @@ const R3D = (() => {
       for(let i = 0; i < 6; i++){ const tp = pivot(body, "tent" + i, -0.05, -0.15, (i - 2.5)*0.06); tentacleSegs(tp, c, 4, 0.12, 0.035); }
       if(o.armor) cyl(body, toon(o.armor), -0.05, 0.05, 0, 0.23, 0.1, 1, Math.PI/2, 0, 12);
     } else if(o.type === "drone"){
-      const mt = toon(o.color || "#cbd5e1"); box(body, mt, 0, 0, 0, 0.36, 0.12, 0.26); box(body, glowMat(o.glow || "#38bdf8"), 0.18, 0, 0, 0.02, 0.05, 0.16);
-      for(const [x, z] of [[0.18, 0.2], [0.18, -0.2], [-0.18, 0.2], [-0.18, -0.2]]){ cyl(body, mt, x, 0.05, z, 0.015, 0.08); const rp = pivot(body, "rotor", x, 0.1, z); box(rp, toon("#111"), 0, 0, 0, 0.26, 0.01, 0.03); }
-      box(body, toon("#334155"), 0.1, -0.1, 0, 0.18, 0.04, 0.04);
+      const mt = toon(o.color || "#cbd5e1", {spec: 0.9, rim: 0.8}), jt = toon("#2a2a34", {spec: 0.7});
+      mesh(body, latheG([[0.001, -0.07], [0.12, -0.05], [0.16, 0.0], [0.12, 0.06], [0.001, 0.08]], 16, 1.2, 1), mt); box(body, glowMat(o.glow || "#38bdf8"), 0.19, 0, 0, 0.012, 0.03, 0.12);
+      for(const [x, z] of [[0.16, 0.2], [0.16, -0.2], [-0.16, 0.2], [-0.16, -0.2]]){ mesh(body, tubeG([[0, 0, 0], [x*0.7, 0.02, z*0.7], [x, 0.04, z]], 0.018, 0.014, 6, 6), jt);
+        part(body, gTor(), mt, x, 0.06, z, 0.24, 0.24, 0.1, Math.PI/2); const rp = pivot(body, "rotor", x, 0.06, z); box(rp, toon("#111"), 0, 0, 0, 0.2, 0.006, 0.025); }
+      const gun = pivot(body, "turret", 0.06, -0.09, 0); ball(gun, jt, 0, 0, 0, 0.06); cyl(gun, jt, 0.1, -0.01, 0, 0.014, 0.18, 1, -Math.PI/2);
     } else if(o.type === "swarm"){
       for(let i = 0; i < 14; i++){ const a = i*2.4, r = 0.12 + (i % 4)*0.06; box(body, i % 3 ? toon("#cbd5e1") : glowMat("#a78bfa"), Math.cos(a)*r, Math.sin(a*1.3)*r*0.8, Math.sin(a)*r, 0.06, 0.03, 0.06); }
     } else { // chauve-souris
@@ -473,42 +475,117 @@ const R3D = (() => {
     if(o.crown) for(let i = 0; i < 6; i++) cone(body, toon(o.crown), -0.15 + i*0.06, 0.45, 0, 0.03, 0.18, -0.2);
     root.userData.kind = "blob"; return root;
   }
-  // ---- véhicules et machines de guerre ----
+  // ---- véhicules et machines de guerre (coques sculptées par profil latéral) ----
+  // profil latéral [[x, y], …] extrudé sur la largeur, arêtes biseautées
+  function hullG(pts, width, bev = 0.012){ return geo("hull" + JSON.stringify(pts) + width + bev, () => { const sh = new T.Shape(); sh.moveTo(pts[0][0], pts[0][1]); for(const q of pts.slice(1)) sh.lineTo(q[0], q[1]); sh.closePath();
+    const g = new T.ExtrudeGeometry(sh, {depth: Math.max(0.001, width - bev*2), bevelEnabled: bev > 0, bevelThickness: bev, bevelSize: bev, bevelSegments: 2, curveSegments: 6}); g.translate(0, 0, -(width - bev*2)/2); g.computeVertexNormals(); return g; }); }
+  function rbox(p, mat, x, y, z, w, h, d, r = 0.02, rz = 0){ const hw = w/2 - r, hh = h/2 - r; const m = mesh(p, hullG([[-hw, -h/2], [hw, -h/2], [w/2, -hh], [w/2, hh], [hw, h/2], [-hw, h/2], [-w/2, hh], [-w/2, -hh]], d, Math.min(r, d*0.3)), mat, x, y, z, 0, 0, rz); return m; }
   function vehicle(o){
-    const root = new T.Group(), body = pivot(root, "body", 0, 0, 0), c = toon(o.color || "#5f6b48"), dk = toon(shade(o.color || "#5f6b48", 0.6)), blk = toon("#1f1f26"), team = toon(o.team || "#3b82f6");
+    const root = new T.Group(), body = pivot(root, "body", 0, 0, 0);
+    const c = toon(o.color || "#5f6b48", {spec: 0.35, rim: 0.6}), dk = toon(shade(o.color || "#5f6b48", 0.62), {spec: 0.3}), blk = toon("#24242c", {spec: 0.4}), steel = toon("#9ca3af", {spec: 0.9});
+    const team = toon(o.team || "#3b82f6"), wood = toon("#7c5a3a"), woodD = toon("#5b3f26"), brass = toon("#c9a14a", {spec: 1}), glass = toon("#9fd8f0", {spec: 1, rim: 0.8});
     const wheels = [];
-    const wheel = (x, y, z, r) => { const wp = pivot(body, "wheel" + wheels.length, x, y, z); cyl(wp, blk, 0, 0, 0, r, 0.06, 1, 0, Math.PI/2, 12); cyl(wp, toon("#9ca3af"), 0, 0, 0, r*0.45, 0.07, 1, 0, Math.PI/2, 8); box(wp, toon("#6b7280"), 0, 0, 0, r*1.6, 0.03, 0.08); wheels.push(wp); };
+    const wheel = (x, y, z, r, spokes) => { const wp = pivot(body, "wheel" + wheels.length, x, y, z);
+      cyl(wp, blk, 0, 0, 0, r, 0.06, 1, 0, Math.PI/2, 16); cyl(wp, spokes ? wood : steel, 0, 0, z > 0 ? 0.012 : -0.012, r*0.62, 0.05, 1, 0, Math.PI/2, 12);
+      ball(wp, steel, 0, 0, z > 0 ? 0.035 : -0.035, r*0.4, r*0.4, 0.02, 8); if(spokes) for(let i = 0; i < 6; i++) box(wp, woodD, 0, 0, z > 0 ? 0.03 : -0.03, r*1.55, 0.018, 0.02, 0, 0, i*Math.PI/6);
+      else for(let i = 0; i < 5; i++) ball(wp, blk, Math.cos(i*1.26)*r*0.3, Math.sin(i*1.26)*r*0.3, z > 0 ? 0.045 : -0.045, 0.012, 0.012, 0.01, 5); wheels.push(wp); };
+    // chenille : bande en stade + galets + barbotin
+    const track = (x0, x1, y, r, z, w) => { const L = x1 - x0, sh = new T.Shape(); sh.absarc(x1 - r, y, r, -Math.PI/2, Math.PI/2, false); sh.absarc(x0 + r, y, r, Math.PI/2, Math.PI*1.5, false);
+      const hole = new T.Path(); hole.absarc(x1 - r, y, r*0.72, -Math.PI/2, Math.PI/2, false); hole.absarc(x0 + r, y, r*0.72, Math.PI/2, Math.PI*1.5, false); sh.holes.push(hole);
+      const g = new T.ExtrudeGeometry(sh, {depth: w, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.006, bevelSegments: 1, curveSegments: 10}); g.translate(0, 0, -w/2); g.computeVertexNormals();
+      mesh(body, g, blk, 0, 0, z); const n = Math.max(4, Math.round(L/(r*1.1)));
+      for(let i = 0; i < n; i++) box(body, toon("#3a3a44"), x0 + r + i*(L - 2*r)/(n - 1), y - r*0.98, z, 0.03, 0.012, w*1.02);
+      for(let i = 0; i < n - 1; i++) wheel(x0 + r + i*(L - 2*r)/(n - 2), y, z, r*0.62); };
     switch(o.type){
-      case "ram": box(body, toon("#7c5a3a"), 0, 0.32, 0, 0.9, 0.3, 0.42); cone(body, toon("#6b4a2e"), 0, 0.58, 0, 0.32, 0.25, 0, 0, 4); cyl(body, toon("#5b3a1e"), 0.2, 0.28, 0, 0.06, 0.9, 1, Math.PI/2); box(body, toon("#71717a"), 0.66, 0.28, 0, 0.1, 0.14, 0.14); box(body, team, -0.1, 0.4, 0.215, 0.3, 0.1, 0.01);
-        for(const x of [-0.3, 0.3]) for(const z of [-0.22, 0.22]) wheel(x, 0.12, z, 0.12); break;
-      case "wagon": box(body, toon("#7c5a3a"), 0, 0.32, 0, 0.9, 0.24, 0.42); for(let i = 0; i < 4; i++) cone(body, toon("#d4d4d8"), -0.3 + i*0.2, 0.5, 0.2, 0.03, 0.14, -0.6, 0, 4);
-        box(body, toon("#a16207"), 0, 0.55, 0, 0.6, 0.18, 0.4); box(body, team, 0, 0.48, 0.215, 0.5, 0.06, 0.01); for(const x of [-0.3, 0.3]) for(const z of [-0.22, 0.22]) wheel(x, 0.14, z, 0.14); break;
-      case "cannon": box(body, toon("#6b4a2e"), -0.1, 0.2, 0, 0.5, 0.08, 0.3); { const tu = pivot(body, "turret", 0.05, 0.27, 0); tu.rotation.z = 0.12; cyl(tu, toon("#a8823c"), 0.25, 0, 0, 0.06, 0.6, 0.75, -Math.PI/2, 0, 12); ball(tu, toon("#a8823c"), -0.05, 0, 0, 0.14); }
-        wheel(0.0, 0.18, 0.2, 0.18); wheel(0.0, 0.18, -0.2, 0.18); break;
-      case "tank1": { const g = new T.Group(); body.add(g); box(g, c, 0, 0.28, 0, 1.0, 0.36, 0.44, 0, 0, 0); box(g, dk, 0, 0.28, 0.23, 1.06, 0.4, 0.06); box(g, dk, 0, 0.28, -0.23, 1.06, 0.4, 0.06);
-        box(g, c, 0.15, 0.36, 0.3, 0.22, 0.14, 0.14); cyl(g, blk, 0.3, 0.36, 0.3, 0.025, 0.25, 1, -Math.PI/2); box(g, team, -0.2, 0.42, 0.265, 0.2, 0.08, 0.01);
-        for(let i = 0; i < 5; i++) wheel(-0.4 + i*0.2, 0.12, 0.24, 0.07); break; }
-      case "tank": case "tankM": { box(body, dk, 0, 0.14, 0, 0.95, 0.2, 0.5); box(body, c, 0, 0.3, 0, 0.85, 0.16, 0.46); box(body, team, -0.3, 0.3, 0.235, 0.2, 0.06, 0.01);
-        for(let i = 0; i < 6; i++){ wheel(-0.38 + i*0.15, 0.1, 0.27, 0.07); }
-        const tu = pivot(body, "turret", -0.02, 0.44, 0); box(tu, c, 0, 0, 0, o.type === "tankM" ? 0.42 : 0.36, 0.14, 0.36); cyl(tu, blk, 0.4, 0.0, 0, 0.03, 0.65, 1, -Math.PI/2);
-        if(o.type === "tankM") box(tu, toon("#4b5563"), -0.08, 0.1, 0.1, 0.1, 0.05, 0.1); break; }
-      case "jeep": box(body, c, 0, 0.28, 0, 0.8, 0.18, 0.4); box(body, c, 0.25, 0.38, 0, 0.3, 0.06, 0.38); box(body, toon("#bae6fd"), 0.12, 0.46, 0, 0.02, 0.12, 0.34);
-        { const tu = pivot(body, "turret", -0.18, 0.48, 0); box(tu, blk, 0.1, 0.02, 0, 0.3, 0.05, 0.05); cyl(tu, blk, 0, -0.06, 0, 0.02, 0.12); }
-        box(body, team, -0.2, 0.3, 0.205, 0.3, 0.06, 0.01); for(const x of [-0.26, 0.26]) for(const z of [-0.22, 0.22]) wheel(x, 0.14, z, 0.14); break;
-      case "apc": box(body, c, 0, 0.32, 0, 1.0, 0.3, 0.46); box(body, dk, 0.42, 0.36, 0, 0.18, 0.22, 0.44, 0, 0, -0.5);
-        { const tu = pivot(body, "turret", -0.05, 0.53, 0); box(tu, c, 0, 0, 0, 0.26, 0.1, 0.26); cyl(tu, blk, 0.25, 0, 0, 0.02, 0.35, 1, -Math.PI/2); }
-        box(body, team, -0.25, 0.36, 0.235, 0.3, 0.06, 0.01); for(let i = 0; i < 4; i++) for(const z of [-0.24, 0.24]) wheel(-0.36 + i*0.24, 0.13, z, 0.12); break;
-      case "hover": { const g = toon("#e5e7eb"); box(body, g, 0, 0.32, 0, 0.8, 0.12, 0.26); box(body, toon("#334155"), 0.3, 0.38, 0, 0.2, 0.08, 0.2, 0, 0, -0.4);
-        box(body, glowMat("#22d3ee"), 0, 0.24, 0, 0.7, 0.03, 0.2); box(body, glowMat("#38bdf8"), -0.42, 0.33, 0, 0.04, 0.08, 0.16);
-        const r = humanoid({skin: SKIN[1], cloth: "#e5e7eb", armor: "#cbd5e1", helm: "future", team: o.team, weapon: "plasma"}); r.name = "rider"; r.scale.setScalar(0.62); r.position.set(-0.05, 0.12, 0); body.add(r); break; }
-      case "landship": box(body, toon("#57534e"), 0, 0.36, 0, 1.1, 0.42, 0.48); for(let i = 0; i < 3; i++) cyl(body, toon("#44403c"), -0.3 + i*0.3, 0.75, 0, 0.06, 0.4);
-        for(let i = 0; i < 3; i++){ const tu = pivot(body, i ? "t" + i : "turret", -0.3 + i*0.3, 0.6, 0.2); cyl(tu, blk, 0.12, 0, 0, 0.025, 0.25, 1, -Math.PI/2); }
-        box(body, team, 0, 0.45, 0.245, 0.6, 0.06, 0.01); for(let i = 0; i < 4; i++) for(const z of [-0.26, 0.26]) wheel(-0.4 + i*0.27, 0.16, z, 0.16); break;
-      case "behemoth": box(body, toon("#3f3f46"), 0, 0.38, 0, 1.0, 0.46, 0.5); for(let i = 0; i < 2; i++) cyl(body, toon("#292524"), -0.3 + i*0.25, 0.8, 0, 0.07, 0.42); box(body, glowMat("#fb923c"), 0.42, 0.4, 0.26, 0.1, 0.12, 0.01);
-        { const tu = pivot(body, "turret", 0.2, 0.66, 0); cyl(tu, toon("#78716c"), 0.25, 0, 0, 0.05, 0.4, 1, -Math.PI/2); }
-        for(let i = 0; i < 5; i++) wheel(-0.4 + i*0.2, 0.12, 0.27, 0.12); break;
+      case "ram": {
+        mesh(body, hullG([[-0.45, 0.2], [0.45, 0.2], [0.45, 0.42], [0.15, 0.68], [-0.15, 0.68], [-0.45, 0.42]], 0.44, 0.01), wood);                    // abri à toit en pente
+        for(let i = 0; i < 6; i++) box(body, woodD, -0.38 + i*0.15, 0.44, 0.225, 0.03, 0.46, 0.012);
+        mesh(body, hullG([[-0.35, 0.42], [0.35, 0.42], [0.13, 0.62], [-0.13, 0.62]], 0.47, 0.008), toon("#6b4a2e")); for(let i = 0; i < 5; i++) box(body, toon("#8a8f98", {spec: 0.8}), -0.3 + i*0.15, 0.52, 0.24, 0.1, 0.02, 0.01, 0, 0, 0.6);
+        cyl(body, toon("#5b3a1e"), 0.25, 0.3, 0, 0.06, 1.0, 0.95, Math.PI/2, 0, 12); const ramH = pivot(body, "turret", 0.75, 0.3, 0);
+        mesh(ramH, latheG([[0.075, 0], [0.08, 0.05], [0.05, 0.12], [0.001, 0.14]], 10), steel, 0, 0, 0, 0, 0, -Math.PI/2); for(let i = 0; i < 3; i++) part(ramH, gTor(), steel, -0.1 - i*0.15, 0, 0, 0.15, 0.15, 0.12, 0, Math.PI/2);
+        box(body, team, -0.05, 0.36, 0.232, 0.42, 0.1, 0.01); for(const x of [-0.3, 0.3]) for(const z of [-0.23, 0.23]) wheel(x, 0.12, z, 0.12, true); break; }
+      case "wagon": {
+        mesh(body, hullG([[-0.48, 0.22], [0.48, 0.22], [0.5, 0.44], [-0.5, 0.44]], 0.44, 0.012), wood); for(let i = 0; i < 4; i++) box(body, woodD, -0.36 + i*0.24, 0.33, 0.225, 0.02, 0.22, 0.012);
+        mesh(body, hullG([[-0.42, 0.44], [0.42, 0.44], [0.36, 0.56], [-0.36, 0.56]], 0.42, 0.01), toon("#a16207")); for(let i = 0; i < 5; i++) cone(body, toon("#d4d4d8", {spec: 0.9}), -0.36 + i*0.18, 0.36, 0.25, 0.025, 0.16, -1.2, 0.4, 5);
+        for(let i = 0; i < 3; i++){ const a = pivot(body, i ? "t" + i : "turret", -0.2 + i*0.2, 0.6, 0); cyl(a, brass, 0.1, 0, 0, 0.025, 0.24, 0.8, -Math.PI/2); } box(body, team, 0, 0.5, 0.215, 0.5, 0.06, 0.01);
+        for(const x of [-0.3, 0.3]) for(const z of [-0.24, 0.24]) wheel(x, 0.15, z, 0.15, true); break; }
+      case "cannon": {
+        mesh(body, hullG([[-0.55, 0.08], [-0.5, 0.12], [0.05, 0.26], [0.12, 0.22], [0.05, 0.16], [-0.48, 0.04]], 0.1, 0.008), wood, 0, 0, 0.12); mesh(body, hullG([[-0.55, 0.08], [-0.5, 0.12], [0.05, 0.26], [0.12, 0.22], [0.05, 0.16], [-0.48, 0.04]], 0.1, 0.008), wood, 0, 0, -0.12);
+        const tu = pivot(body, "turret", 0.02, 0.27, 0); tu.rotation.z = 0.1;
+        mesh(tu, latheG([[0.085, -0.12], [0.09, -0.05], [0.07, 0.15], [0.06, 0.48], [0.075, 0.5], [0.06, 0.53], [0.04, 0.53]], 16), brass, 0, 0, 0, 0, 0, -Math.PI/2);
+        ball(tu, brass, -0.14, 0, 0, 0.07); for(const x of [0.05, 0.3]) part(tu, gTor(), brass, x, 0, 0, 0.17, 0.17, 0.25, 0, Math.PI/2);
+        wheel(0.0, 0.2, 0.2, 0.2, true); wheel(0.0, 0.2, -0.2, 0.2, true); break; }
+      case "tank1": {
+        mesh(body, hullG([[-0.55, 0.06], [-0.42, -0.02], [0.42, -0.02], [0.6, 0.12], [0.62, 0.36], [0.4, 0.5], [-0.45, 0.5], [-0.6, 0.34]], 0.16, 0.012), dk, 0, 0.12, 0.2);      // flancs losanges (la chenille fait le tour)
+        mesh(body, hullG([[-0.55, 0.06], [-0.42, -0.02], [0.42, -0.02], [0.6, 0.12], [0.62, 0.36], [0.4, 0.5], [-0.45, 0.5], [-0.6, 0.34]], 0.16, 0.012), dk, 0, 0.12, -0.2);
+        rbox(body, c, 0, 0.36, 0, 0.8, 0.34, 0.26, 0.03); const sp = pivot(body, "turret", 0.15, 0.38, 0.3);
+        mesh(sp, hullG([[-0.1, -0.08], [0.08, -0.08], [0.12, 0.0], [0.08, 0.08], [-0.1, 0.08]], 0.14, 0.01), c); cyl(sp, blk, 0.22, 0, 0, 0.025, 0.24, 1, -Math.PI/2);
+        for(let i = 0; i < 7; i++) ball(body, steel, -0.4 + i*0.13, 0.55, 0.285, 0.012, 0.012, 0.01, 5); box(body, team, -0.25, 0.42, 0.285, 0.22, 0.08, 0.01);
+        for(let i = 0; i < 6; i++) wheel(-0.4 + i*0.16, 0.12, 0.29, 0.06); break; }
+      case "tank": case "tankM": {
+        const M = o.type === "tankM";
+        mesh(body, hullG(M ? [[-0.48, 0.12], [-0.42, 0.06], [0.4, 0.06], [0.52, 0.16], [0.48, 0.26], [0.22, 0.3], [-0.48, 0.3]] : [[-0.46, 0.1], [-0.4, 0.05], [0.38, 0.05], [0.5, 0.15], [0.42, 0.3], [-0.46, 0.3]], 0.4, 0.015), c, 0, 0.06, 0);
+        track(-0.48, 0.48, 0.13, 0.1, 0.24, 0.1); track(-0.48, 0.48, 0.13, 0.1, -0.24, 0.1);
+        rbox(body, dk, 0, 0.27, 0.27, 0.95, 0.03, 0.06, 0.01); rbox(body, dk, 0, 0.27, -0.27, 0.95, 0.03, 0.06, 0.01);                                  // garde-boue
+        const tu = pivot(body, "turret", M ? -0.08 : -0.04, 0.4, 0);
+        mesh(tu, hullG(M ? [[-0.26, -0.05], [0.18, -0.05], [0.3, 0.0], [0.24, 0.07], [-0.24, 0.08]] : [[-0.2, -0.05], [0.16, -0.05], [0.22, 0.02], [0.14, 0.09], [-0.18, 0.09]], M ? 0.4 : 0.34, 0.015), c);
+        mesh(tu, latheG([[0.026, 0], [0.024, 0.4], [0.034, 0.42], [0.034, 0.52], [0.025, 0.54]], 10), blk, M ? 0.28 : 0.2, 0.02, 0, 0, 0, -Math.PI/2);
+        cyl(tu, dk, -0.06, 0.11, 0.08, 0.05, 0.03, 1, 0, 0, 12); cyl(tu, blk, -0.02, 0.12, -0.1, 0.012, 0.05); if(M){ for(let i = 0; i < 4; i++) rbox(tu, dk, -0.18 + i*0.11, 0.0, 0.205, 0.09, 0.09, 0.02, 0.01); mesh(tu, tubeG([[-0.2, 0.08, -0.12], [-0.22, 0.3, -0.13], [-0.25, 0.42, -0.14]], 0.004, 0.002, 6, 4), blk); }
+        box(body, team, -0.25, 0.27, 0.205, 0.22, 0.06, 0.01); ball(body, glowMat("#fff4c2"), 0.47, 0.25, 0.14, 0.025); break; }
+      case "jeep": {
+        mesh(body, hullG([[-0.42, 0.16], [0.4, 0.16], [0.44, 0.26], [0.42, 0.34], [0.1, 0.36], [-0.42, 0.36]], 0.4, 0.015), c);
+        mesh(body, hullG([[0.08, 0.36], [0.12, 0.36], [0.06, 0.5], [0.03, 0.5]], 0.38, 0.006), glass); box(body, blk, 0.43, 0.28, 0, 0.02, 0.06, 0.32);
+        for(const z of [-0.15, 0.15]) ball(body, glowMat("#fff4c2"), 0.44, 0.31, z, 0.022);
+        for(const x of [-0.26, 0.26]) for(const z of [-0.2, 0.2]){ mesh(body, latheG([[0.17, 0], [0.18, 0.02], [0.17, 0.05]], 12, 1, 1, 0, Math.PI), dk, x, 0.15, z, Math.PI/2, 0, 0); wheel(x, 0.13, z*1.12, 0.13); }
+        const tu = pivot(body, "turret", -0.2, 0.46, 0); cyl(tu, blk, 0, -0.06, 0, 0.018, 0.12); rbox(tu, blk, 0.08, 0.01, 0, 0.22, 0.05, 0.05, 0.01); cyl(tu, blk, 0.25, 0.01, 0, 0.01, 0.16, 1, -Math.PI/2); box(tu, dk, 0.0, 0.04, 0, 0.02, 0.08, 0.14);
+        box(body, team, -0.2, 0.27, 0.205, 0.3, 0.05, 0.01); break; }
+      case "apc": {
+        mesh(body, hullG([[-0.5, 0.16], [0.36, 0.16], [0.52, 0.28], [0.36, 0.46], [-0.5, 0.46]], 0.46, 0.015), c);
+        for(let i = 0; i < 4; i++) for(const z of [-0.25, 0.25]) wheel(-0.36 + i*0.24, 0.13, z, 0.12);
+        const tu = pivot(body, "turret", -0.05, 0.52, 0); mesh(tu, hullG([[-0.14, -0.05], [0.12, -0.05], [0.16, 0.02], [0.1, 0.06], [-0.12, 0.06]], 0.26, 0.012), dk); cyl(tu, blk, 0.3, 0.0, 0, 0.015, 0.32, 1, -Math.PI/2);
+        for(let i = 0; i < 3; i++) rbox(body, dk, -0.3 + i*0.16, 0.36, 0.235, 0.12, 0.12, 0.01, 0.01); box(body, team, 0.05, 0.4, 0.235, 0.18, 0.05, 0.01); ball(body, glowMat("#fff4c2"), 0.47, 0.3, 0.15, 0.022); break; }
+      case "hover": {
+        const g = toon("#e5e7eb", {spec: 0.9, rim: 0.7});
+        mesh(body, hullG([[-0.45, 0.26], [0.3, 0.24], [0.5, 0.3], [0.38, 0.36], [-0.1, 0.38], [-0.4, 0.36]], 0.26, 0.02), g);
+        mesh(body, hullG([[0.18, 0.36], [0.36, 0.34], [0.26, 0.44]], 0.18, 0.008), glass); box(body, glowMat("#22d3ee"), 0, 0.22, 0, 0.75, 0.02, 0.18);
+        for(const z of [-0.1, 0.1]) mesh(body, latheG([[0.035, 0], [0.04, 0.06], [0.03, 0.1]], 10), toon("#334155", {spec: 0.8}), -0.46, 0.31, z, 0, 0, Math.PI/2);
+        ball(body, glowMat("#38bdf8"), -0.52, 0.31, 0, 0.04, 0.06, 0.18);
+        const r = humanoid({skin: "#f6d3bd", cloth: "#cbd5e1", armor: "#f1f5f9", outfit: "suit", helm: "future", team: o.team, weapon: "plasma", glow: "#22d3ee", gloves: "#334155"}); r.name = "rider"; r.scale.setScalar(0.62); r.position.set(-0.08, 0.06, 0); body.add(r); break; }
+      case "landship": {
+        mesh(body, hullG([[-0.6, 0.2], [0.5, 0.2], [0.62, 0.34], [0.5, 0.62], [-0.55, 0.62], [-0.62, 0.4]], 0.5, 0.02), toon("#57534e", {spec: 0.4}));
+        for(let i = 0; i < 7; i++) ball(body, steel, -0.5 + i*0.16, 0.58, 0.255, 0.014, 0.014, 0.01, 5);
+        for(let i = 0; i < 3; i++) mesh(body, latheG([[0.06, 0], [0.055, 0.3], [0.07, 0.34], [0.07, 0.38]], 12), toon("#44403c"), -0.3 + i*0.28, 0.62, 0);
+        for(let i = 0; i < 3; i++){ const tu = pivot(body, i ? "t" + i : "turret", -0.32 + i*0.32, 0.5, 0.25); ball(tu, dk, 0, 0, 0, 0.12, 0.1, 0.06); cyl(tu, blk, 0.12, 0, 0, 0.022, 0.22, 1, -Math.PI/2); }
+        box(body, team, 0, 0.3, 0.255, 0.6, 0.06, 0.01); for(let i = 0; i < 4; i++) for(const z of [-0.27, 0.27]) wheel(-0.42 + i*0.28, 0.17, z, 0.17); ambientSmoke(body, [[-0.3, 1.0], [-0.02, 1.0], [0.26, 1.0]]); break; }
+      case "behemoth": {
+        mesh(body, hullG([[-0.5, 0.14], [0.45, 0.14], [0.55, 0.3], [0.45, 0.6], [-0.5, 0.6]], 0.5, 0.02), toon("#3f3f46", {spec: 0.5}));
+        mesh(body, latheG([[0.2, 0], [0.22, 0.1], [0.18, 0.2], [0.001, 0.24]], 14, 1, 1, 0, Math.PI), toon("#57534e", {spec: 0.5}), -0.1, 0.6, 0, -Math.PI/2, 0, 0);
+        for(let i = 0; i < 2; i++) mesh(body, latheG([[0.07, 0], [0.06, 0.32], [0.08, 0.36], [0.08, 0.4]], 12), toon("#292524"), -0.32 + i*0.2, 0.6, 0);
+        for(let i = 0; i < 3; i++) box(body, glowMat("#fb923c"), 0.2 + i*0.1, 0.4, 0.255, 0.05, 0.06, 0.01);
+        const tu = pivot(body, "turret", 0.3, 0.66, 0); ball(tu, toon("#78716c", {spec: 0.6}), 0, 0, 0, 0.12); cyl(tu, toon("#78716c"), 0.22, 0, 0, 0.04, 0.36, 0.9, -Math.PI/2);
+        track(-0.5, 0.5, 0.13, 0.12, 0.27, 0.1); track(-0.5, 0.5, 0.13, 0.12, -0.27, 0.1); ambientSmoke(body, [[-0.32, 1.0], [-0.12, 1.0]]); break; }
+      case "crab": crab(body, o, wheels); break;
     }
-    root.userData.kind = "veh"; root.userData.wheels = wheels.length; return root;
+    root.userData.kind = o.type === "crab" ? "crab" : "veh"; root.userData.wheels = wheels.length; return root;
+  }
+  function ambientSmoke(body, pts){ body.userData.smoke = pts; }
+  // robot-crabe mécanique (Machines) : dôme blindé, pattes articulées, yeux lumineux, canons
+  function crab(body, o, wheels){
+    const mc = toon(o.color || "#4b5a9a", {spec: 0.9, rim: 0.8}), md = toon(shade(o.color || "#4b5a9a", 0.6), {spec: 0.7}), joint = toon("#2a2a34", {spec: 0.8}), gl = glowMat(o.glow || "#d9f99d");
+    const big = o.big ? 1.25 : 1, core = pivot(body, "core", 0, 0.42*big, 0);
+    mesh(core, latheG([[0.001, -0.16], [0.2, -0.14], [0.27, -0.04], [0.26, 0.08], [0.18, 0.18], [0.001, 0.2]], 18, 1, 0.95), mc);
+    for(let i = 0; i < 5; i++) mesh(core, latheG([[0.2 - i*0.02, 0.1 + i*0.02], [0.23 - i*0.02, 0.13 + i*0.02], [0.2 - i*0.02, 0.16 + i*0.02]], 16, 1, 0.96, Math.PI*(0.3 + i*0.02), Math.PI*(1.4 - i*0.04)), md);
+    for(let i = 0; i < (o.big ? 4 : 2); i++){ const ex = 0.22, ey = 0.02 + (i % 2)*0.06, ez = (i < 2 ? -1 : 1)*0.06 + (i % 2 ? 0.03 : -0.03);
+      rbox(core, joint, ex, ey, ez, 0.07, 0.05, 0.05, 0.012); box(core, gl, ex + 0.036, ey, ez, 0.006, 0.03, 0.035); }
+    if(o.big){ const sp = pivot(core, "turret", 0, 0.22, 0); mesh(sp, latheG([[0.02, 0], [0.012, 0.25], [0.001, 0.32]], 8), md, 0, 0, 0, 0, 0, -0.3); for(let i = 0; i < 4; i++) ball(sp, glowMat("#fb923c"), 0.02 + i*0.02, 0.05 + i*0.04, 0, 0.012); }
+    // canons-bras
+    for(const sd of [-1, 1]){ const ar = pivot(core, sd < 0 ? "armB" : "armF", 0.18, -0.02, sd*0.2);
+      mesh(ar, tubeG([[0, 0, 0], [0.12, 0.02, sd*0.05], [0.22, -0.03, sd*0.05]], 0.03, 0.025, 8, 6), joint); for(let i = 0; i < 3; i++) cyl(ar, mc, 0.26 + i*0.02, -0.03 + (i - 1)*0.025, sd*0.05, 0.016, 0.14, 1, -Math.PI/2); ball(ar, md, 0.2, -0.03, sd*0.05, 0.08, 0.08, 0.08); }
+    // quatre pattes articulées
+    for(let i = 0; i < 4; i++){ const front = i < 2, sd = i % 2 ? 1 : -1, L = pivot(body, "cleg" + i, front ? 0.12 : -0.12, 0.36*big, sd*0.18);
+      ball(L, joint, 0, 0, 0, 0.07, 0.07, 0.07); mesh(L, tubeG([[0, 0, 0], [(front ? 0.12 : -0.12), 0.1, sd*0.12], [(front ? 0.2 : -0.2), 0.05, sd*0.2]], 0.04, 0.03, 8, 6), mc);
+      ball(L, joint, front ? 0.2 : -0.2, 0.05, sd*0.2, 0.06, 0.06, 0.06); mesh(L, tubeG([[(front ? 0.2 : -0.2), 0.05, sd*0.2], [(front ? 0.24 : -0.24), -0.15, sd*0.24], [(front ? 0.22 : -0.22), -0.34*big, sd*0.25]], 0.035, 0.012, 8, 6), md);
+      cone(L, joint, front ? 0.22 : -0.22, -0.34*big, sd*0.25, 0.03, 0.06, Math.PI); }
   }
 
   // ===================================================================
@@ -563,13 +640,13 @@ const R3D = (() => {
         if(e === 2 || e === 4) return quad({headType: "horse", color: mc, legLen: 0.42, armorCol: shade(mc, 0.8), rider: {head: "robot", outfit: "suit", armor: mc, cloth: shade(mc, 0.55), pants: shade(mc, 0.5), skin: mc, eyes: gl, glow: gl, weapon: e === 2 ? "lance" : "rifle", team}, riderScale: 0.62});
         if(e === 3) return quad({headType: "spider", color: "#c9a14a", legs: 0, spiderLegs: true, legLen: 0.36, bodyLen: 0.5, bodyH: 0.24, round: true, eyes: gl, tail: false});
         if(e === 5) return rb({bulk: 1.6, weapon: "mg", digitigrade: true});
-        if(e === 6) return vehicle({type: "tank", color: "#475569", team});
+        if(e === 6) return vehicle({type: "crab", color: "#4b5a9a", glow: gl, team});
         if(e === 7) return flyer({type: "drone", color: "#e2e8f0", glow: gl});
         return flyer({type: "swarm"});
       }
       if(e <= 2) return rb({bulk: 1.8, weapon: e === 2 ? "club" : "none", skin: mc});
       if(e === 3) return quad({headType: "bull", color: "#c9a14a", legLen: 0.36, bodyLen: 0.85, bodyH: 0.42, bodyW: 0.42, legR: 0.08, spikes: "#7c5a2a", eyes: gl});
-      if(e === 4) return vehicle({type: "behemoth", team}); if(e === 5) return vehicle({type: "landship", team}); if(e === 6) return vehicle({type: "tankM", color: "#475569", team});
+      if(e === 4) return vehicle({type: "behemoth", team}); if(e === 5) return vehicle({type: "landship", team}); if(e === 6) return vehicle({type: "crab", color: "#3f4a86", glow: gl, big: true, team});
       return rb({bulk: 1.7, weapon: "plasma", weapon2: "plasma", eyes: gl});
     }
     if(f === "c"){
@@ -658,6 +735,10 @@ const R3D = (() => {
       if(P.body){ const k2 = 1 + Math.sin(t*2.4)*0.05; P.body.scale.set(k2, 2 - k2, 1); P.body.rotation.z = p > 0 ? -Math.sin(p*Math.PI)*0.3 : 0; }
       for(const n in P) if(n.startsWith("tent")){ let i = 0; P[n].traverse(x => { if(x.name === "seg"){ x.rotation.z = Math.sin(t*2 + i*0.8 + n.charCodeAt(4))*0.4; i++; } }); }
       if(P.wingL){ const f = Math.sin(t*3)*0.3; P.wingL.rotation.x = f; P.wingR.rotation.x = -f; }
+    } else if(kind === "crab"){
+      for(let i = 0; i < 4; i++){ const L = P["cleg" + i]; if(!L) continue; const ph2 = ph + (i === 0 || i === 3 ? 0 : Math.PI); L.rotation.z = mv ? Math.sin(ph2)*0.25 : 0; L.position.y = (L.userData.y0 ?? (L.userData.y0 = L.position.y)) + (mv ? Math.max(0, Math.sin(ph2))*0.03 : 0); }
+      if(P.core){ P.core.position.y = (P.core.userData.y0 ?? (P.core.userData.y0 = P.core.position.y)) + (mv ? Math.abs(Math.sin(ph))*0.015 : Math.sin(t*2)*0.006); P.core.rotation.z = p > 0 && p < 0.3 ? -(0.3 - p)*0.25 : 0; }
+      if(P.turret) P.turret.rotation.y = Math.sin(t*0.7)*0.2;
     } else if(kind === "veh"){
       const rot = (u.x - (u._x0 ?? (u._x0 = u.x)))*0.06*dir;
       o.traverse(x => { if(x.name && x.name.startsWith("wheel")) x.rotation.z = -rot; });
