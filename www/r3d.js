@@ -142,6 +142,9 @@ const R3D = (() => {
       if(x < 0) x *= 1.08;                                                                                                          // crâne
       p.setXYZ(i, x, y, z); }
     g.computeVertexNormals(); g.userData.smoothN = true; return g; }); }
+  function batWingG(){ return geo("batwing", () => { const sh = new T.Shape(); sh.moveTo(0, 0); sh.lineTo(-0.08, 0.16); sh.lineTo(-0.2, 0.24); sh.lineTo(-0.36, 0.2);
+    sh.quadraticCurveTo(-0.3, 0.1, -0.32, 0.02); sh.quadraticCurveTo(-0.24, 0.06, -0.2, -0.04); sh.quadraticCurveTo(-0.13, 0.02, -0.1, -0.08); sh.quadraticCurveTo(-0.05, -0.02, 0, 0);
+    const g = new T.ExtrudeGeometry(sh, {depth: 0.008, bevelEnabled: false, curveSegments: 6}); g.translate(0, 0, -0.004); g.computeVertexNormals(); return g; }); }
   function kiteShieldG(){ return geo("kite", () => { const sh = new T.Shape(); sh.moveTo(0, 0.2); sh.quadraticCurveTo(0.13, 0.2, 0.14, 0.08); sh.quadraticCurveTo(0.12, -0.12, 0, -0.26); sh.quadraticCurveTo(-0.12, -0.12, -0.14, 0.08); sh.quadraticCurveTo(-0.13, 0.2, 0, 0.2);
     const g = new T.ExtrudeGeometry(sh, {depth: 0.02, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.012, bevelSegments: 2, curveSegments: 10}); g.translate(0, 0, -0.01); g.computeVertexNormals(); return g; }); }
 
@@ -219,72 +222,125 @@ const R3D = (() => {
   // ===================================================================
   //  MODÈLES — tous orientés vers +X, hauteur normalisée ≈ 1
   // ===================================================================
-  // ---- humanoïde paramétrable ----
+  // ---- humanoïde sculpté façon animé (toutes les races) ----
+  // o : skin, cloth, pants, armor, team, outfit (tribal|armor|coat|uniform|robe|suit|rags|fur|stone), head (human|wolf|fish|robot|skull),
+  //     hair, hairStyle (short|pony|long|wild|none), iris, fem, helm, weapon, weapon2, shield, cape, pack, bulk, hunch, claws, tail, wings, horns, digitigrade, eyes, glow
   function humanoid(o){
-    const root = new T.Group(), body = pivot(root, "body", 0, 0.5, 0);
-    const skin = toon(o.skin || SKIN[0]), cloth = toon(o.cloth || "#5b6bd0"), pants = toon(o.pants || shade(o.cloth || "#5b6bd0", 0.6));
-    const arm = o.armor ? toon(o.armor) : null, team = toon(o.team || "#3b82f6"), dark = toon("#2a2230");
-    const bulk = o.bulk || 1, hunch = o.hunch || 0;
-    // jambes (formes arrondies façon animé)
-    const limb = (p, mat, y, r, len, rt) => part(p, gCyl(rt ?? 0.85, 9), mat, 0, y, 0, r*2, len, r*2);
-    for(const [nm, z] of [["legR", -0.07], ["legL", 0.07]]){
+    const root = new T.Group(), body = pivot(root, "body", 0, 0.5, 0), W = o.bulk || 1, hunch = o.hunch || 0;
+    const skinC = o.skin || "#f6d3bd", skin = toon(skinC, {rim: 0.4});
+    const cloth = toon(o.cloth || "#2b2a3d"), pants = toon(o.pants || shade(o.cloth || "#2b2a3d", 0.7));
+    const arm = o.armor ? toon(o.armor, {spec: 0.8, rim: 0.7}) : null, armD = o.armor ? toon(shade(o.armor, 0.65), {spec: 0.5}) : null;
+    const team = toon(o.team || "#3b82f6"), teamD = toon(shade(o.team || "#3b82f6", 0.55)), gold = toon(o.trim || "#d8b25a", {spec: 1}), leather = toon(o.leather || "#5a3b2c");
+    const bootM = toon(o.boots || (arm && o.outfit === "armor" ? shade(o.armor, 0.65) : "#2e2420"), {spec: arm ? 0.5 : 0});
+    const out = o.outfit || (o.armor ? "armor" : "uniform"), fur = o.fur ? toon(o.fur, {rim: 0.6}) : null;
+    const glow = o.glow ? glowMat(o.glow) : null;
+    // jambes
+    for(const [nm, z] of [["legR", -0.062*W], ["legL", 0.062*W]]){
       const L = pivot(root, nm, 0, 0.5, z);
-      limb(L, pants, -0.13, 0.058*bulk, 0.27, 0.8);
+      mesh(L, latheG([[0.04*W, -0.26], [0.052*W, -0.18], [0.062*W, -0.06], [0.06*W, 0.0]], 12, 0.95, 1), out === "fur" || out === "stone" ? (fur || cloth) : pants);
+      if(arm && (out === "armor" || out === "suit")) mesh(L, latheG([[0.05*W, -0.12], [0.065*W, -0.06], [0.067*W, 0.02], [0.05*W, 0.03]], 12, 1, 1, Math.PI*0.5, Math.PI), arm);
       const sh = pivot(L, nm + "2", 0, -0.26, 0);
-      limb(sh, arm || pants, -0.11, 0.047*bulk, 0.24, 0.85);
-      ball(sh, o.boots ? toon(o.boots) : dark, 0.035, -0.235, 0, 0.15, 0.065, 0.095*bulk);
-      if(o.digitigrade){ sh.rotation.z = 0.25; }
+      if(arm && out !== "coat") ball(sh, arm, 0.022, 0, 0, 0.064*W, 0.06, 0.064*W, 10);
+      mesh(sh, latheG([[0.035*W, -0.2], [0.042*W, -0.12], [0.046*W, -0.03], [0.04*W, 0.0]], 12), out === "fur" || out === "stone" ? (fur || cloth) : pants);
+      if(o.claws && !o.boots && (out === "fur" || out === "stone" || out === "rags")){ ball(sh, fur || skin, 0.03, -0.215, 0, 0.11*W, 0.045, 0.07*W, 8); for(const dz of [-0.02, 0, 0.02]) cone(sh, toon("#ece6da"), 0.09, -0.225, dz*W, 0.008, 0.04, -Math.PI/2, 0, 4); }
+      else { mesh(sh, latheG([[0.034*W, -0.235], [0.038*W, -0.17], [0.042*W, -0.1], [0.05*W, -0.07], [0.048*W, -0.055]], 12, 1.05, 1), bootM); ball(sh, bootM, 0.032, -0.228, 0, 0.1*W, 0.04, 0.066*W, 10); }
+      if(o.digitigrade) sh.rotation.z = 0.2;
     }
     // buste
     const tor = pivot(body, "torso", 0, 0, 0); tor.rotation.z = -hunch;
-    part(tor, gCyl(1.25, 9), cloth, 0, 0.17, 0, 0.19*bulk, 0.34, 0.26*bulk);
-    if(arm){ part(tor, gCyl(1.2, 9), arm, 0.005, 0.24, 0, 0.21*bulk, 0.2, 0.28*bulk); for(const z of [-0.14, 0.14]) ball(tor, arm, 0, 0.33, z*bulk, 0.11*bulk, 0.08, 0.11*bulk, 8); }
-    part(tor, gCyl(1, 9), team, 0, 0.03, 0, 0.2*bulk, 0.05, 0.27*bulk);                        // ceinture aux couleurs du camp
-    cyl(tor, skin, 0.005, 0.37, 0, 0.035, 0.06);
-    if(o.cape){ const cp = pivot(tor, "cape", -0.1*bulk, 0.33, 0); box(cp, team, -0.02, -0.22, 0, 0.025, 0.46, 0.28*bulk); }
-    if(o.pack) box(tor, toon(o.pack), -0.14*bulk, 0.2, 0, 0.1, 0.22, 0.2);
-    if(o.wings){ for(const s of [-1, 1]){ const wg = pivot(tor, s < 0 ? "wingR" : "wingL", -0.08, 0.32, s*0.1);
-      const wm = toon(o.wings); box(wg, wm, -0.18, 0.1, s*0.12, 0.34, 0.03, 0.34, 0, 0, 0.4); box(wg, wm, -0.32, 0.18, s*0.3, 0.22, 0.02, 0.3, 0, 0, 0.8); } }
-    if(o.tail){ const tl = pivot(body, "tail", -0.1, 0.02, 0); part(tl, gCyl(0.4, 7), toon(o.tail), -0.14, -0.05, 0, 0.08, 0.3, 0.08, 0, 0, 1.0); }
-    // tête
-    const hd = pivot(tor, "head", 0.02, 0.4, 0);
-    const hs = o.headScale || 1;
-    if(o.head === "wolf"){ const f = toon(o.fur || "#5b5566");
-      ball(hd, f, 0, 0.07, 0, 0.17*hs, 0.16*hs, 0.16*hs); part(hd, gCyl(0.6, 8), f, 0.12*hs, 0.04, 0, 0.09*hs, 0.15*hs, 0.09*hs, 0, 0, -Math.PI/2);
-      ball(hd, dark, 0.2*hs, 0.045, 0, 0.035, 0.03, 0.04); cone(hd, f, -0.02, 0.17*hs, -0.05, 0.03, 0.09); cone(hd, f, -0.02, 0.17*hs, 0.05, 0.03, 0.09);
-      box(hd, glowMat(o.eyes || "#fde047"), 0.075*hs, 0.09*hs, 0, 0.02, 0.018, 0.11*hs);
-    } else if(o.head === "fish"){ const f = toon(o.skin);
-      ball(hd, f, 0.03, 0.06, 0, 0.19*hs, 0.17*hs, 0.17*hs); ball(hd, f, 0.1, 0.0, 0, 0.1, 0.07, 0.12);
-      cone(hd, toon(o.fin || "#2dd4bf"), -0.06, 0.15, 0, 0.04, 0.16, 0.5); ball(hd, glowMat(o.eyes || "#a7f3d0"), 0.1*hs, 0.08, -0.045, 0.035); ball(hd, glowMat(o.eyes || "#a7f3d0"), 0.1*hs, 0.08, 0.045, 0.035);
-    } else if(o.head === "robot"){ const mt = toon(o.armor || "#9ca3af");
-      box(hd, mt, 0.01, 0.07, 0, 0.15*hs, 0.15*hs, 0.15*hs); box(hd, glowMat(o.eyes || "#22d3ee"), 0.08*hs, 0.08, 0, 0.02, 0.03, 0.12*hs);
-      cyl(hd, mt, -0.02, 0.17, 0.04, 0.008, 0.08);
-    } else if(o.head === "skull"){ ball(hd, toon("#d8d2c2"), 0.01, 0.07, 0, 0.15*hs, 0.16*hs, 0.14*hs); box(hd, glowMat(o.eyes || "#ef4444"), 0.07*hs, 0.08, 0, 0.02, 0.025, 0.1*hs);
-    } else {
-      ball(hd, skin, 0.01, 0.075, 0, 0.15*hs, 0.17*hs, 0.145*hs, 12);                                  // visage ovale
-      for(const z of [-0.032, 0.032]){ ball(hd, dark, 0.078*hs, 0.07, z, 0.012, 0.042, 0.03, 6); box(hd, toon("#ffffff"), 0.084*hs, 0.08, z + 0.006, 0.004, 0.01, 0.008); }   // grands yeux
-      if(o.eyes) for(const z of [-0.032, 0.032]) ball(hd, glowMat(o.eyes), 0.08*hs, 0.07, z, 0.01, 0.03, 0.022, 6);
-      if(o.hair){ const hm = toon(o.hair);                                                                              // coiffure en mèches
-        ball(hd, hm, -0.012, 0.12*hs, 0, 0.165*hs, 0.13*hs, 0.16*hs, 10);
-        for(let i = 0; i < 5; i++) cone(hd, hm, 0.05, 0.135*hs, -0.055 + i*0.0275, 0.026, 0.09, 3.5 + (i % 2)*0.12, 0, 5);          // frange
-        for(let i = 0; i < 4; i++) cone(hd, hm, -0.065, 0.1*hs, -0.05 + i*0.033, 0.032, 0.15, 2.75, 0, 5);                         // mèches arrière
-        cone(hd, hm, -0.03, 0.19*hs, 0, 0.028, 0.08, 0.6, 0, 5); }
-      if(o.horns){ const hm = toon(o.horns); cone(hd, hm, 0, 0.19, -0.05, 0.025, 0.12, 0.4); cone(hd, hm, 0, 0.19, 0.05, 0.025, 0.12, 0.4); }
+    const torM = out === "fur" || out === "stone" ? (fur || cloth) : out === "tribal" || out === "rags" ? skin : cloth;
+    mesh(tor, latheG([[0.11*W, -0.02], [0.122*W, 0.03], [0.1*W, 0.12], [0.11*W, 0.2], [0.126*W, 0.26], [0.124*W, 0.31], [0.072*W, 0.35], [0.035, 0.37]], 16, 0.74, 1), torM);
+    part(tor, gTor(), leather, 0, 0.055, 0, 0.235*W, 0.25*W, 0.13, Math.PI/2); box(tor, gold, 0.088*W, 0.055, 0, 0.012, 0.04, 0.05);   // ceinture
+    if(out === "tribal"){ mesh(tor, latheG([[0.118*W, 0.06], [0.14*W, -0.04], [0.15*W, -0.13]], 12, 0.82, 1.04), toon("#8a6a4a")); mesh(tor, tubeG([[0.08*W, 0.3, -0.09*W], [0.1*W, 0.18, 0], [0.06*W, 0.06, 0.1*W]], 0.018, 0.018, 10, 5), toon("#a07850")); }
+    if(out === "rags"){ mesh(tor, latheG([[0.112*W, 0.08], [0.13*W, -0.04], [0.14*W, -0.12]], 10, 0.8, 1.04), cloth); for(let i = 0; i < 5; i++) cone(tor, cloth, -0.06 + i*0.03, -0.12, (i % 2 ? 1 : -1)*0.08*W, 0.03, 0.08, Math.PI, 0, 4); }
+    if(out === "robe"){ mesh(tor, latheG([[0.115*W, 0.06], [0.14*W, -0.1], [0.17*W, -0.3], [0.2*W, -0.46]], 16, 0.82, 1.05), cloth); mesh(tor, tubeG([[0.09*W, 0.33, -0.08*W], [0.11*W, 0.2, 0], [0.09*W, 0.33, 0.08*W]], 0.012, 0.012, 10, 5), gold); }
+    if(out === "coat" || out === "uniform"){ mesh(tor, latheG([[0.117*W, 0.05], [0.135*W, -0.05], [0.15*W, out === "coat" ? -0.26 : -0.14]], 14, 0.8, 1.04, Math.PI*1.05, Math.PI*0.9), cloth);   // pans de veste
+      for(let i = 0; i < 3; i++) ball(tor, gold, 0.085*W, 0.12 + i*0.06, 0, 0.016, 0.016, 0.016, 6);
+      mesh(tor, latheG([[0.075*W, 0.32], [0.085*W, 0.35], [0.06*W, 0.38]], 12, 0.9, 1), cloth);                      // col
+      if(o.cross !== false) mesh(tor, tubeG([[0.06*W, 0.33, -0.1*W], [0.095*W, 0.18, 0], [0.07*W, 0.05, 0.1*W]], 0.012, 0.012, 10, 5), toon(o.strap || "#e5e2da")); }
+    if(out === "armor" && arm){ mesh(tor, latheG([[0.104*W, 0.15], [0.118*W, 0.2], [0.132*W, 0.26], [0.13*W, 0.31], [0.092*W, 0.345]], 16, 0.8, 1.02, Math.PI*0.42, Math.PI*1.16), arm);
+      mesh(tor, tubeG([[0.06*W, 0.27, -0.09*W], [0.1*W, 0.25, 0], [0.06*W, 0.27, 0.09*W]], 0.008, 0.008, 10, 5), gold);
+      mesh(tor, latheG([[0.117*W, 0.05], [0.14*W, -0.05], [0.16*W, -0.17]], 14, 0.8, 1.04), o.skirt ? toon(o.skirt) : teamD); }
+    if(out === "suit"){ mesh(tor, latheG([[0.106*W, 0.12], [0.12*W, 0.2], [0.133*W, 0.27], [0.13*W, 0.31], [0.09*W, 0.345]], 16, 0.8, 1.02), arm || cloth);
+      if(glow) for(const z of [-0.05, 0.05]) box(tor, glow, 0.1*W, 0.22, z*W, 0.006, 0.12, 0.008); }
+    if(o.vest) mesh(tor, latheG([[0.108*W, 0.08], [0.12*W, 0.2], [0.13*W, 0.3], [0.09*W, 0.34]], 14, 0.84, 1.03), toon(o.vest));
+    if(arm && out !== "tribal"){ for(const z of [-1, 1]) for(let i = 0; i < (out === "armor" || out === "suit" ? 3 : 1); i++) mesh(tor, latheG([[0.075*W - i*0.01, -0.02], [0.08*W - i*0.01, 0.0], [0.06*W - i*0.012, 0.03], [0.001, 0.045 - i*0.006]], 12), i ? armD : arm, -0.005, 0.32 - i*0.028, z*(0.145*W + i*0.005), z*0.35, 0, 0); }
+    if(fur && (out === "fur" || o.mane)) for(let i = 0; i < 7; i++){ const z = (-0.09 + i*0.03)*W; mesh(tor, tubeG([[0.02, 0.35, z], [-0.04*W, 0.33, z*1.1], [-0.1*W, 0.25, z*1.15]], 0.035*W, 0.005, 8, 5), fur); }   // crinière
+    if(o.pack) mesh(tor, latheG([[0.05, -0.1], [0.07, -0.05], [0.07, 0.07], [0.05, 0.1]], 10, 0.8, 1.2), toon(o.pack), -0.15*W, 0.2, 0);
+    if(o.tank) for(const z of [-0.04, 0.04]) cyl(tor, toon(o.tank), -0.15*W, 0.2, z, 0.035, 0.22, 1, 0, 0, 10);
+    if(o.cape){ const cp = pivot(tor, "cape", -0.06*W, 0.33, 0);
+      mesh(cp, latheG([[0.1*W, 0.0], [0.15*W, -0.15], [0.2*W, -0.38], [0.23*W, -0.6]], 16, 0.55, 1.1, Math.PI*0.62, Math.PI*0.76), o.capeCol ? toon(o.capeCol) : team);
+      mesh(cp, latheG([[0.098*W, 0.0], [0.148*W, -0.15], [0.198*W, -0.38], [0.228*W, -0.6]], 16, 0.53, 1.08, Math.PI*0.62, Math.PI*0.76), o.capeIn ? toon(o.capeIn) : teamD);
+      mesh(cp, tubeG([[0, 0.01, -0.11*W], [0.03, 0.02, 0], [0, 0.01, 0.11*W]], 0.012, 0.012, 10, 6), gold); }
+    if(o.wings){ const wm = toon(o.wings, {rim: 0.6}), bone = toon(shade(o.wings, 0.6)); for(const sd of [-1, 1]){ const wg = pivot(tor, sd < 0 ? "wingR" : "wingL", -0.09*W, 0.3, sd*0.08*W);
+      mesh(wg, tubeG([[0, 0, 0], [-0.12, 0.16, sd*0.05], [-0.3, 0.26, sd*0.08]], 0.016, 0.006, 10, 5), bone);
+      const mw = mesh(wg, batWingG(), wm, 0, 0, sd*0.05); mw.scale.set(0.85, 0.85, 1); } }
+    if(o.tail){ const tl = pivot(body, "tail", -0.1*W, 0.02, 0); mesh(tl, tubeG([[0, 0, 0], [-0.12, -0.04, 0], [-0.24, -0.02, 0], [-0.32, 0.05, 0]], 0.04*W, 0.01, 12, 6), toon(o.tail, {rim: 0.6})); }
+    // cou et tête
+    cyl(tor, out === "fur" || out === "stone" ? (fur || skin) : skin, 0.005, 0.38, 0, 0.034*W, 0.07, 1, 0, 0, 10);
+    const hd = pivot(tor, "head", 0.012, 0.41, 0), H = o.head || "human";
+    if(H === "human"){
+      const face = toon("#ffffff", {map: faceTex(skinC, o.iris || "#4f7cff", o.brow || shade(o.hair || "#3b2416", 0.8), !!o.fem), rim: 0.35});
+      mesh(hd, headG(), face, 0, 0.085, 0).scale.set(0.155, 0.175, 0.15);
+      ball(hd, skin, 0.002, 0.08, -0.075, 0.02, 0.035, 0.012, 8); ball(hd, skin, 0.002, 0.08, 0.075, 0.02, 0.035, 0.012, 8);
+      hairdo(hd, o);
+      if(o.horns){ const hm = toon(o.horns); for(const z of [-0.05, 0.05]) mesh(hd, tubeG([[0, 0.15, z], [-0.03, 0.22, z*1.3], [-0.08, 0.25, z*1.4]], 0.018, 0.002, 8, 5), hm); }
+    } else if(H === "wolf"){ const f = toon(o.fur || "#5b5566", {rim: 0.6}), fl = toon(lerpC(o.fur || "#5b5566", "#e7e1d6", 0.5));
+      mesh(hd, latheG([[0.001, 0.0], [0.07, 0.02], [0.085, 0.07], [0.07, 0.12], [0.001, 0.14]], 14, 1.05, 0.9), f, -0.01, 0.0, 0);                      // crâne
+      const sn = mesh(hd, latheG([[0.045, 0], [0.04, 0.05], [0.028, 0.1], [0.012, 0.13], [0.001, 0.135]], 12, 0.85, 0.9), fl, 0.04, 0.05, 0, 0, 0, -Math.PI/2 + 0.12);  // museau
+      ball(hd, toon("#1a1418"), 0.175, 0.045, 0, 0.03, 0.025, 0.03, 8);
+      for(const z of [-0.045, 0.045]){ mesh(hd, latheG([[0.025, 0], [0.018, 0.05], [0.001, 0.09]], 6, 0.5, 1), f, -0.02, 0.11, z, z*1.5, 0, 0.25); box(hd, glowMat(o.eyes || "#fde047"), 0.068, 0.085, z*0.8, 0.015, 0.012, 0.022); }
+      for(let i = 0; i < 6; i++){ const z = -0.06 + i*0.024; mesh(hd, tubeG([[-0.03, 0.1, z], [-0.08, 0.06, z*1.2], [-0.1, -0.02, z*1.1]], 0.022, 0.004, 8, 5), f); }
+      if(o.helm) helmet(hd, o.helm, 1, o);
+    } else if(H === "fish"){ const f = toon(o.skin, {rim: 0.6}), fn = toon(o.fin || "#2dd4bf", {rim: 0.7});
+      mesh(hd, latheG([[0.001, -0.02], [0.08, 0.0], [0.095, 0.06], [0.07, 0.13], [0.001, 0.16]], 14, 1.15, 0.95), f, 0.02, 0, 0);
+      mesh(hd, tubeG([[0.1, 0.03, -0.05], [0.11, 0.0, 0], [0.1, 0.03, 0.05]], 0.012, 0.012, 8, 5), toon("#1a1418"));                                 // bouche
+      for(const z of [-0.055, 0.055]){ ball(hd, glowMat(o.eyes || "#a7f3d0"), 0.085, 0.085, z, 0.035, 0.04, 0.025, 8); mesh(hd, tubeG([[0, 0.08, z], [-0.04, 0.12, z*1.6], [-0.08, 0.1, z*2.2]], 0.02, 0.003, 8, 5), fn); }
+      for(let i = 0; i < 4; i++) mesh(hd, tubeG([[0.02 - i*0.03, 0.15, 0], [-0.02 - i*0.03, 0.24 - i*0.02, 0], [-0.07 - i*0.03, 0.22 - i*0.03, 0]], 0.012, 0.002, 8, 4), fn);
+    } else if(H === "robot"){ const mt = toon(o.armor || "#9ca3af", {spec: 0.9, rim: 0.7});
+      mesh(hd, latheG([[0.001, 0.0], [0.07, 0.01], [0.085, 0.07], [0.075, 0.13], [0.04, 0.16], [0.001, 0.165]], 14, 1.05, 0.95), mt, 0, 0, 0);
+      box(hd, glowMat(o.eyes || "#22d3ee"), 0.082, 0.085, 0, 0.012, 0.022, 0.11); for(const z of [-0.075, 0.075]) cyl(hd, toon("#3f3f46", {spec: 0.6}), 0, 0.08, z, 0.022, 0.02, 1, 0, Math.PI/2, 10);
+      mesh(hd, tubeG([[-0.02, 0.15, 0.03], [-0.04, 0.22, 0.04], [-0.07, 0.25, 0.05]], 0.006, 0.003, 6, 4), mt); ball(hd, glowMat(o.eyes || "#22d3ee"), -0.07, 0.25, 0.05, 0.015);
+    } else if(H === "skull"){ const st = toon(o.skin || "#9b948a", {rim: 0.6});
+      mesh(hd, latheG([[0.001, 0.0], [0.065, 0.01], [0.08, 0.07], [0.07, 0.13], [0.001, 0.15]], 12, 1.1, 0.9), st, 0, 0, 0);
+      mesh(hd, latheG([[0.04, 0], [0.03, 0.05], [0.001, 0.07]], 8, 0.8, 0.9), st, 0.06, 0.04, 0, 0, 0, -Math.PI/2);
+      for(const z of [-0.035, 0.035]) box(hd, glowMat(o.eyes || "#ef4444"), 0.072, 0.085, z, 0.012, 0.014, 0.025);
+      const hm = toon(o.horns || "#3f3f46"); for(const z of [-0.05, 0.05]) mesh(hd, tubeG([[0, 0.12, z], [-0.04, 0.2, z*1.4], [-0.1, 0.22, z*1.6], [-0.13, 0.17, z*1.6]], 0.022, 0.003, 10, 5), hm);
     }
-    helmet(hd, o.helm, hs, o);
+    if(H === "human") helmet(hd, o.helm, 1, o);
     // bras
-    for(const [nm, z] of [["armB", -0.165*bulk], ["armF", 0.165*bulk]]){
-      const A = pivot(tor, nm, 0, 0.32, z);
-      part(A, gCyl(0.85, 8), nm === "armF" && arm ? arm : cloth, 0, -0.1, 0, 0.082*bulk, 0.21, 0.082*bulk);
+    for(const [nm, z] of [["armB", -0.15*W], ["armF", 0.15*W]]){
+      const A = pivot(tor, nm, 0, 0.31, z), sleeve = out === "tribal" || out === "rags" ? skin : out === "fur" || out === "stone" ? (fur || cloth) : out === "suit" && arm ? arm : cloth;
+      mesh(A, latheG([[0.03*W, -0.2], [0.036*W, -0.12], [0.04*W, -0.04], [0.035*W, 0.0]], 12), sleeve);
       const fa = pivot(A, nm + "2", 0, -0.2, 0);
-      part(fa, gCyl(0.8, 8), o.claws ? toon(o.skin || SKIN[0]) : (arm ? arm : cloth), 0, -0.07, 0, 0.07*bulk, 0.15, 0.07*bulk); ball(fa, o.claws ? toon(o.skin || SKIN[0]) : skin, 0, -0.155, 0, 0.055*bulk, 0.06, 0.055*bulk, 7);
-      if(o.claws){ for(const dz of [-0.02, 0, 0.02]) cone(fa, toon("#f5f5f4"), 0.02, -0.19, dz, 0.012, 0.06, Math.PI); }
-      if(nm === "armF"){ const wpn = pivot(fa, "weapon", 0, -0.16, 0); weapon(wpn, o.weapon, o); }
-      if(nm === "armB" && o.shield) { const sh = toon(o.shieldCol || o.team || "#3b82f6"); cyl(fa, sh, 0.02, -0.1, -0.05, 0.13, 0.025, 1, 0, Math.PI/2, 12); }
-      if(nm === "armB" && o.weapon2) weapon(pivot(fa, "weapon2", 0, -0.16, 0), o.weapon2, o);
+      ball(fa, arm && out !== "coat" ? arm : sleeve, 0, 0, 0, 0.05*W, 0.05, 0.05*W, 8);
+      mesh(fa, latheG([[0.03*W, -0.14], [0.04*W, -0.11], [0.038*W, -0.04], [0.032*W, 0.0]], 12), arm && (out === "armor" || out === "suit") ? arm : sleeve);
+      const handM = o.claws ? (fur || skin) : arm && (out === "armor" || out === "suit") ? armD : (o.gloves ? toon(o.gloves) : skin);
+      ball(fa, handM, 0.005, -0.165, 0, 0.05*W, 0.055, 0.045*W, 10);
+      if(o.claws) for(const dz of [-0.018, 0, 0.018]) mesh(fa, tubeG([[0.01, -0.18, dz*W], [0.03, -0.22, dz*W], [0.05, -0.23, dz*W]], 0.01, 0.001, 6, 4), toon("#ece6da"));
+      if(nm === "armF"){ const wpn = pivot(fa, "weapon", 0.005, -0.165, 0); weapon(wpn, o.weapon, o); }
+      if(nm === "armB" && o.shield){ if(o.shield === "round"){ const sm = toon(o.shieldCol || o.team || "#3b82f6"); cyl(fa, sm, 0.02, -0.1, -0.06, 0.13, 0.025, 1, 0, Math.PI/2, 18); part(fa, gTor(), gold, 0.02, -0.1, -0.075, 0.25, 0.25, 0.1); ball(fa, gold, 0.02, -0.1, -0.08, 0.05, 0.05, 0.02); }
+        else { const sp2 = mesh(fa, kiteShieldG(), toon(o.shieldCol || o.team || "#3b82f6"), 0.02, -0.11, -0.03, 0, Math.PI/2, 0); sp2.scale.setScalar(0.85); const r2 = mesh(fa, kiteShieldG(), arm || gold, 0.02, -0.11, -0.032, 0, Math.PI/2, 0); r2.scale.set(0.92, 0.92, 0.6); } }
+      if(nm === "armB" && o.weapon2) weapon(pivot(fa, "weapon2", 0, -0.165, 0), o.weapon2, o);
     }
     root.userData.kind = "biped";
     return root;
+  }
+  // coiffures en mèches
+  function hairdo(hd, o){
+    const st = o.hairStyle || (o.hair ? "short" : "none"); if(st === "none" || !o.hair) return;
+    const hm = toon(o.hair, {spec: 0.8, rim: 0.6});
+    mesh(hd, new T.SphereGeometry(0.087, 18, 12, 0, Math.PI*2, 0, Math.PI*0.42), hm, -0.005, 0.098, 0);
+    mesh(hd, new T.SphereGeometry(0.088, 18, 12, Math.PI*1.25, Math.PI*1.5, Math.PI*0.3, Math.PI*0.45), hm, -0.008, 0.092, 0);
+    const n = st === "wild" ? 9 : 7;
+    for(let i = 0; i < n; i++){ const z = -0.06 + i*0.12/(n - 1), L = (st === "wild" ? 0.07 : 0.05) + (i % 3)*0.01;
+      mesh(hd, tubeG([[0.02, 0.17, z*0.8], [0.075, 0.15, z], [0.085, 0.13 - L*0.4, z*1.05], [0.08, 0.15 - L, z*1.1]], 0.016, 0.002, 8, 5), hm); }
+    if(st === "wild") for(let i = 0; i < 6; i++){ const z = -0.06 + i*0.024; mesh(hd, tubeG([[0.0, 0.16, z], [-0.04, 0.22, z*1.3], [-0.09, 0.24 - (i % 2)*0.03, z*1.5]], 0.018, 0.002, 8, 5), hm); }
+    if(st === "pony" || st === "long" || o.fem) for(const sd of [-1, 1]) mesh(hd, tubeG([[0.03, 0.15, sd*0.075], [0.06, 0.1, sd*0.088], [0.065, 0.02, sd*0.085], [0.05, -0.05, sd*0.07]], 0.018, 0.003, 10, 5), hm);
+    const back = st === "long" ? 7 : 5, lb = st === "long" ? -0.22 : st === "short" || st === "wild" ? 0.03 : -0.06;
+    for(let i = 0; i < back; i++){ const z = -0.05 + i*0.1/(back - 1); mesh(hd, tubeG([[-0.04, 0.15, z], [-0.085, 0.09, z*1.2], [-0.09, lb*0.5 + 0.03, z*1.1], [-0.07, lb, z]], 0.02, 0.004, 10, 5), hm); }
+    if(st === "pony"){ const pony = pivot(hd, "pony", -0.07, 0.15, 0); ball(pony, toon(o.ribbon || "#b5303a"), 0, 0, 0, 0.035, 0.03, 0.05, 8);
+      mesh(pony, tubeG([[0, 0, 0], [-0.06, -0.02, 0], [-0.1, -0.12, 0.01], [-0.09, -0.26, 0], [-0.07, -0.34, -0.01]], 0.034, 0.004, 14, 7), hm); }
   }
   function helmet(hd, h, s, o){
     if(!h) return; const met = toon(o.helmCol || "#b8bcc8"), team = toon(o.team || "#3b82f6");
@@ -338,20 +394,32 @@ const R3D = (() => {
     if(o.mane) box(body, toon(o.mane), bl*0.3, bh*0.55, 0, bl*0.25, 0.06*s, bw*0.6);
     // cou + tête
     const nk = pivot(body, "head", bl*0.45, bh*0.3, 0);
-    if(o.headType === "horse"){ box(nk, c, 0.05, 0.12*s, 0, 0.09*s, 0.24*s, 0.1*s, 0, 0, -0.5); box(nk, c, 0.15*s, 0.2*s, 0, 0.2*s, 0.09*s, 0.09*s, 0, 0, -0.3); box(nk, toon("#111"), 0.12*s, 0.25*s, 0.045*s, 0.02, 0.02, 0.01); }
-    else if(o.headType === "wolf"){ box(nk, c, 0.07*s, 0.05*s, 0, 0.16*s, 0.14*s, 0.14*s); box(nk, c, 0.18*s, 0.02*s, 0, 0.12*s, 0.07*s, 0.09*s); box(nk, glowMat(o.eyes || "#fde047"), 0.12*s, 0.08*s, 0, 0.02, 0.02, 0.12*s);
-      cone(nk, c, 0.02*s, 0.15*s, -0.04*s, 0.025*s, 0.08*s); cone(nk, c, 0.02*s, 0.15*s, 0.04*s, 0.025*s, 0.08*s); }
+    const snout = (len, r0, r1, col, y = 0) => mesh(nk, latheG([[r0*s, 0], [r0*0.95*s, len*0.4*s], [r1*s, len*s], [0.001, len*s + 0.01*s]], 12, 0.9, 0.85), col, 0.06*s, y, 0, 0, 0, -Math.PI/2 + 0.1);
+    const ears = (col, h = 0.08) => { for(const z of [-0.04, 0.04]) mesh(nk, latheG([[0.022*s, 0], [0.015*s, h*0.6*s], [0.001, h*s]], 6, 0.5, 1), col, 0.02*s, 0.1*s, z*s, z*8, 0, 0.3); };
+    const eyes2 = (col, x, y) => { for(const z of [-0.045, 0.045]) box(nk, glowMat(col), x*s, y*s, z*s, 0.015*s, 0.012*s, 0.02*s); };
+    if(o.headType === "wolf" || o.headType === "hound"){ const fl = toon(lerpC(o.color || "#777", "#e7e1d6", 0.45));
+      mesh(nk, latheG([[0.001, -0.02*s], [0.07*s, 0], [0.08*s, 0.06*s], [0.06*s, 0.11*s], [0.001, 0.12*s]], 12, 1.1, 0.95), c, 0.02*s, -0.02*s, 0, 0, 0, -Math.PI/2);
+      snout(0.14, 0.045, 0.02, o.headType === "hound" ? c : fl, -0.01*s); ball(nk, toon("#1a1418"), 0.21*s, -0.01*s, 0, 0.03*s, 0.025*s, 0.03*s, 8);
+      ears(c, o.headType === "hound" ? 0.05 : 0.09); eyes2(o.eyes || "#fde047", 0.11, 0.035);
+      if(o.headType === "hound") for(let i = 0; i < 4; i++) cone(nk, toon("#f5f5f4"), 0.12*s + i*0.02*s, -0.045*s, 0.03*s, 0.006*s, 0.03*s, Math.PI);
+      for(let i = 0; i < 5; i++){ const z = (-0.05 + i*0.025)*s; mesh(nk, tubeG([[-0.02*s, 0.06*s, z], [-0.08*s, 0.02*s, z*1.2], [-0.14*s, -0.05*s, z]], 0.025*s, 0.004*s, 8, 5), c); } }
+    else if(o.headType === "horse"){ mesh(nk, tubeG([[0, -0.02*s, 0], [0.06*s, 0.12*s, 0], [0.1*s, 0.2*s, 0]], 0.06*s, 0.045*s, 8, 8), c);
+      mesh(nk, latheG([[0.045*s, 0], [0.05*s, 0.08*s], [0.035*s, 0.2*s], [0.001, 0.21*s]], 12, 0.8, 0.85), c, 0.09*s, 0.22*s, 0, 0, 0, -Math.PI/2 - 0.55);
+      ears(c, 0.06); for(const z of [-0.03, 0.03]) ball(nk, toon("#120c10"), 0.13*s, 0.22*s, z*s, 0.018*s, 0.02*s, 0.01*s);
+      if(o.mane) for(let i = 0; i < 6; i++) mesh(nk, tubeG([[0.06*s - i*0.015*s, 0.24*s - i*0.04*s, 0], [0.0 - i*0.015*s, 0.22*s - i*0.04*s, 0], [-0.04*s - i*0.015*s, 0.15*s - i*0.04*s, 0]], 0.022*s, 0.004*s, 8, 5), toon(o.mane)); }
+    else if(false){}
     else if(o.headType === "mammoth" || o.headType === "elephant"){ ball(nk, c, 0.08*s, 0.02, 0, 0.3*s, 0.3*s, 0.28*s);
       const tr = pivot(nk, "trunk", 0.2*s, -0.04*s, 0); cyl(tr, c, 0.02, -0.14*s, 0, 0.04*s, 0.3*s, 0.7, 0.2);
       for(const z of [-0.08, 0.08]) box(nk, toon("#f1ead8"), 0.2*s, -0.1*s, z*s, 0.22*s, 0.03*s, 0.03*s, 0, 0, 0.6);
       box(nk, dk, 0.0, 0.03, 0.15*s, 0.04, 0.2*s, 0.12*s); box(nk, dk, 0.0, 0.03, -0.15*s, 0.04, 0.2*s, 0.12*s);
       if(o.headType === "mammoth") ball(body, toon(shade(o.color, 0.8)), 0, bh*0.4, 0, bl*0.8, bh*0.5, bw*1.2); }
     else if(o.headType === "raptor"){ box(nk, c, 0.06, 0.1*s, 0, 0.08*s, 0.22*s, 0.08*s, 0, 0, -0.4); box(nk, c, 0.16*s, 0.2*s, 0, 0.2*s, 0.08*s, 0.08*s); box(nk, glowMat("#fde047"), 0.18*s, 0.23*s, 0, 0.02, 0.02, 0.09*s); }
-    else if(o.headType === "bull"){ box(nk, c, 0.1*s, 0.0, 0, 0.16*s, 0.16*s, 0.16*s); for(const z of [-0.09, 0.09]) cone(nk, toon("#f1ead8"), 0.12*s, 0.1*s, z*s, 0.02*s, 0.12*s, 0, z > 0 ? 0.8 : -0.8); box(nk, glowMat(o.eyes || "#fb923c"), 0.18*s, 0.03*s, 0, 0.02, 0.02, 0.12*s); }
-    else if(o.headType === "hound"){ box(nk, c, 0.08*s, 0.0, 0, 0.18*s, 0.13*s, 0.14*s); box(nk, toon("#f5f5f4"), 0.17*s, -0.04*s, 0, 0.06*s, 0.04*s, 0.12*s); box(nk, glowMat(o.eyes || "#a3e635"), 0.13*s, 0.03*s, 0, 0.02, 0.02, 0.14*s); }
+    else if(o.headType === "bull"){ mesh(nk, latheG([[0.001, -0.02*s], [0.08*s, 0], [0.09*s, 0.08*s], [0.06*s, 0.14*s], [0.001, 0.15*s]], 12, 1.0, 0.95), c, 0.03*s, 0, 0, 0, 0, -Math.PI/2); snout(0.1, 0.06, 0.05, c, -0.02*s); for(const z of [-0.09, 0.09]) cone(nk, toon("#f1ead8"), 0.12*s, 0.1*s, z*s, 0.02*s, 0.12*s, 0, z > 0 ? 0.8 : -0.8); box(nk, glowMat(o.eyes || "#fb923c"), 0.18*s, 0.03*s, 0, 0.02, 0.02, 0.12*s); }
+    else if(false){}
     else if(o.headType === "spider"){ ball(nk, c, 0.05, 0, 0, 0.16*s); for(let i = 0; i < 3; i++) box(nk, glowMat(o.eyes || "#f97316"), 0.12*s, 0.02 + i*0.015, (i - 1)*0.03, 0.02, 0.015, 0.015); }
     // queue
-    if(o.tail !== false){ const tl = pivot(body, "tail", -bl*0.5, bh*0.2, 0); box(tl, toon(o.tailCol || o.color), -0.12*s, -0.04, 0, 0.24*s, 0.05*s, 0.05*s, 0, 0, o.headType === "raptor" ? 0.1 : 0.6); }
+    if(o.tail !== false){ const tl = pivot(body, "tail", -bl*0.5, bh*0.2, 0); const tr = o.headType === "raptor";
+      mesh(tl, tubeG([[0.02*s, 0, 0], [-0.1*s, tr ? 0 : -0.05*s, 0], [-0.22*s, tr ? -0.02*s : -0.14*s, 0], [-0.3*s, tr ? 0.0 : -0.2*s, 0]], (tr ? 0.06 : 0.04)*s, 0.008*s, 10, 6), toon(o.tailCol || o.color, {rim: 0.6})); }
     // pattes
     const lr = (o.legR || 0.038)*s;
     const legs = o.legs || 4;
@@ -360,7 +428,8 @@ const R3D = (() => {
       const L = pivot(root, nm, x, H, z); const back = nm[3] === "B";
       part(L, gCyl(0.75, 8), c, back ? -0.02 : 0.01, -H*0.28, 0, lr*2.6, H*0.56, lr*2.6, 0, 0, back ? -0.25 : 0.1);
       part(L, gCyl(0.8, 8), c, back ? -0.01 : 0.025, -H*0.74, 0, lr*1.7, H*0.5, lr*1.7, 0, 0, back ? 0.2 : -0.05); ball(L, dk, 0.02, -H + 0.02, 0, lr*2.6, 0.05, lr*2.4, 7); }
-    if(o.spiderLegs) for(let i = 0; i < 4; i++) for(const sd of [-1, 1]){ const L = pivot(root, "sleg" + i + (sd > 0 ? "L" : "R"), -bl*0.3 + i*bl*0.2, H, sd*bw*0.4); box(L, c, 0, -0.04, sd*0.12*s, 0.03*s, 0.03*s, 0.26*s, 0.5*sd); box(L, c, 0, -H*0.5, sd*0.24*s, 0.025*s, H, 0.025*s); }
+    if(o.spiderLegs) for(let i = 0; i < 4; i++) for(const sd of [-1, 1]){ const L = pivot(root, "sleg" + i + (sd > 0 ? "L" : "R"), -bl*0.3 + i*bl*0.2, H, sd*bw*0.4);
+      mesh(L, tubeG([[0, 0, 0], [(i - 1.5)*0.05*s, 0.12*s, sd*0.16*s], [(i - 1.5)*0.09*s, -0.05*s, sd*0.3*s], [(i - 1.5)*0.1*s, -H, sd*0.34*s]], 0.025*s, 0.008*s, 12, 6), toon(o.color || "#c9a14a", {spec: 0.8})); ball(L, toon("#3f3f46", {spec: 0.6}), (i - 1.5)*0.05*s, 0.12*s, sd*0.16*s, 0.04*s); }
     if(o.rider){ const r = humanoid(Object.assign({}, o.rider)); r.name = "rider"; r.scale.setScalar(o.riderScale || 0.75); r.position.set(-0.02, H + 0.12*s + bh*0.35 - 0.24*(o.riderScale || 0.75), 0); body.parent.add(r); }
     if(o.saddle) box(body, toon(o.saddle), 0, bh*0.52, 0, bl*0.28, 0.03, bw*1.02);
     root.userData.kind = "quad"; return root;
@@ -380,12 +449,14 @@ const R3D = (() => {
     } else if(o.type === "swarm"){
       for(let i = 0; i < 14; i++){ const a = i*2.4, r = 0.12 + (i % 4)*0.06; box(body, i % 3 ? toon("#cbd5e1") : glowMat("#a78bfa"), Math.cos(a)*r, Math.sin(a*1.3)*r*0.8, Math.sin(a)*r, 0.06, 0.03, 0.06); }
     } else { // chauve-souris
-      ball(body, c, 0, 0, 0, 0.24, 0.2, 0.18); ball(body, c, 0.12, 0.04, 0, 0.13); cone(body, c, 0.12, 0.12, -0.04, 0.02, 0.07); cone(body, c, 0.12, 0.12, 0.04, 0.02, 0.07);
+      mesh(body, latheG([[0.001, -0.12], [0.07, -0.08], [0.09, 0.0], [0.07, 0.07], [0.001, 0.1]], 12, 1, 0.9), c, 0, 0, 0, 0, 0, -Math.PI/2 + 0.3);
+      ball(body, c, 0.12, 0.05, 0, 0.13, 0.12, 0.12, 10); for(const z of [-0.04, 0.04]) mesh(body, latheG([[0.025, 0], [0.018, 0.05], [0.001, 0.1]], 6, 0.5, 1), c, 0.11, 0.1, z, z*6, 0, -0.2);
+      for(let i = 0; i < 2; i++) cone(body, toon("#f5f5f4"), 0.17, 0.01, -0.015 + i*0.03, 0.007, 0.035, Math.PI);
       box(body, glowMat(o.eyes || "#ef4444"), 0.18, 0.05, 0, 0.015, 0.02, 0.07);
-      if(o.armor) box(body, toon(o.armor), 0, 0.03, 0, 0.2, 0.12, 0.2);
+      if(o.armor) mesh(body, latheG([[0.075, -0.06], [0.095, 0.0], [0.08, 0.06]], 12, 1.05, 1.0), toon(o.armor, {spec: 0.8}), 0, 0.03, 0, 0, 0, -Math.PI/2 + 0.3);
       for(const sd of [-1, 1]){ const w = pivot(body, sd < 0 ? "wingR" : "wingL", -0.02, 0.05, sd*0.06); const wm = toon(o.wing || shade(o.color || "#2a2030", 1.25)), bone = toon(shade(o.color || "#2a2030", 0.7));
-        box(w, wm, -0.1, 0.12, sd*0.02, 0.22, 0.2, 0.012, 0, 0, 0.5); box(w, wm, -0.24, 0.2, sd*0.02, 0.16, 0.15, 0.01, 0, 0, 0.9);
-        cyl(w, bone, -0.1, 0.2, sd*0.03, 0.012, 0.42, 1, 0.95); for(let i = 0; i < 3; i++) cone(w, wm, -0.08 - i*0.11, 0.02 + i*0.06, sd*0.02, 0.05, 0.1, Math.PI + 0.3, 0, 3); }
+        mesh(w, batWingG(), wm, 0, 0, sd*0.02);
+        mesh(w, tubeG([[0, 0, sd*0.03], [-0.08, 0.16, sd*0.03], [-0.2, 0.24, sd*0.03], [-0.36, 0.2, sd*0.03]], 0.014, 0.005, 10, 5), bone); }
       if(o.heads === 2) ball(body, c, 0.1, 0.1, 0.1, 0.11);
     }
     root.userData.kind = "fly"; return root;
@@ -398,7 +469,7 @@ const R3D = (() => {
     const eye = glowMat(o.glow || "#a3e635");
     for(let i = 0; i < (o.eyes || 7); i++){ const a = i*1.9; ball(body, toon("#f5f0e6"), 0.3*Math.cos(a)*0.8 + 0.1, 0.1 + Math.sin(a*1.7)*0.18, 0.28*Math.sin(a), 0.08); ball(body, eye, 0.34*Math.cos(a)*0.8 + 0.13, 0.1 + Math.sin(a*1.7)*0.18, 0.31*Math.sin(a), 0.035); }
     for(let i = 0; i < (o.tents || 6); i++){ const tp = pivot(body, "tent" + i, -0.15 + (i % 3)*0.15, -0.1, (i < 3 ? -1 : 1)*0.22); tp.rotation.x = (i < 3 ? -1 : 1)*0.9; tentacleSegs(tp, c, 5, 0.1, 0.06); }
-    if(o.wings){ for(const sd of [-1, 1]){ const w = pivot(body, sd < 0 ? "wingR" : "wingL", -0.1, 0.35, sd*0.15); const wm = toon(o.wings); box(w, wm, -0.2, 0.15, sd*0.25, 0.45, 0.02, 0.5, 0, 0, 0.5); } }
+    if(o.wings){ for(const sd of [-1, 1]){ const w = pivot(body, sd < 0 ? "wingR" : "wingL", -0.1, 0.3, sd*0.15); const wm = mesh(w, batWingG(), toon(o.wings, {rim: 0.6}), 0, 0, sd*0.05); wm.scale.set(1.3, 1.3, 1); } }
     if(o.crown) for(let i = 0; i < 6; i++) cone(body, toon(o.crown), -0.15 + i*0.06, 0.45, 0, 0.03, 0.18, -0.2);
     root.userData.kind = "blob"; return root;
   }
@@ -444,29 +515,33 @@ const R3D = (() => {
   //  Choix du modèle selon l'unité (race, époque, rang)
   // ===================================================================
   const HUMAN_GEAR = [
-    {skin: SKIN[2], cloth: "#8b5a2b", pants: "#6b4423", helm: "fur", w: ["club", "sling"], hair: "#3b2416"},
-    {skin: SKIN[1], cloth: "#b91c1c", armor: "#c9a14a", helm: "hoplite", w: ["spear", "bow"], shield: true, hair: "#3b2416"},
-    {skin: SKIN[0], cloth: "#64748b", armor: "#b8bcc8", helm: "knight", w: ["sword", "xbow"], shield: true, cape: true},
-    {skin: SKIN[0], cloth: "#7c3aed", armor: "#a1a1aa", helm: "morion", w: ["pike", "musket"], hair: "#6b3f1d"},
-    {skin: SKIN[0], cloth: "#1e3a8a", pants: "#e5e7eb", helm: "shako", w: ["musket", "musket"], bayonet: true, hair: "#4a2a12"},
-    {skin: SKIN[0], cloth: "#6b7a8f", pants: "#55606e", helm: "brodie", w: ["rifle", "rifle"], bayonet: true, pack: "#5a5040"},
-    {skin: SKIN[1], cloth: "#556b2f", pants: "#3f4f24", helm: "m1", w: ["smg", "mg"], pack: "#4a5530"},
-    {skin: SKIN[1], cloth: "#8a7d5c", pants: "#6b6248", helm: "modern", w: ["rifle", "sniper"], pack: "#5c5a40", armor: "#5c5a40"},
-    {skin: SKIN[0], cloth: "#e5e7eb", pants: "#94a3b8", armor: "#f1f5f9", helm: "future", w: ["blade", "plasma"], glow: "#22d3ee"}];
+    {skin: "#e0a77f", cloth: "#7a5232", outfit: "tribal", w: ["club", "sling"], hair: "#3b2416", hairStyle: "wild", leather: "#6b4a2e"},
+    {skin: "#f1c7a5", cloth: "#b91c1c", armor: "#c9a14a", outfit: "armor", skirt: "#b91c1c", helm: ["hoplite", null], w: ["spear", "bow"], shield: "round", hair: "#3b2416"},
+    {skin: "#f6d3bd", cloth: "#3f4458", armor: "#d9dce6", outfit: "armor", helm: [null, null], w: ["sword", "xbow"], shield: "kite", cape: true, hair: "#c98b3f"},
+    {skin: "#f6d3bd", cloth: "#5b2a86", armor: "#b8bcc8", outfit: "coat", helm: ["morion", null], w: ["pike", "musket"], hair: "#6b3f1d", vest: "#b8bcc8"},
+    {skin: "#f6d3bd", cloth: "#1e3a8a", pants: "#e5e7eb", outfit: "coat", helm: ["shako", "shako"], w: ["musket", "musket"], bayonet: true, hair: "#4a2a12", boots: "#1c1917"},
+    {skin: "#f1c7a5", cloth: "#5f6b7c", pants: "#4b5563", outfit: "coat", helm: ["brodie", "brodie"], w: ["rifle", "rifle"], bayonet: true, pack: "#5a5040", hair: "#3b2416", cross: false},
+    {skin: "#f1c7a5", cloth: "#556b2f", pants: "#3f4f24", outfit: "uniform", helm: ["m1", "m1"], w: ["smg", "mg"], pack: "#4a5530", hair: "#2a1d14"},
+    {skin: "#e8b48f", cloth: "#8a7d5c", pants: "#6b6248", outfit: "uniform", helm: ["modern", null], w: ["rifle", "sniper"], pack: "#5c5a40", vest: "#5c5a40", hair: "#1c1917", gloves: "#2a2420", cross: false},
+    {skin: "#f6d3bd", cloth: "#cbd5e1", armor: "#f1f5f9", outfit: "suit", helm: ["future", null], w: ["blade", "plasma"], glow: "#22d3ee", hair: "#7dd3fc", gloves: "#334155"}];
+  const IRIS = ["#7a5a3a", "#3f6fd8", "#4f7cff", "#5a8a3a", "#4a6fb0", "#6b8090", "#5a7a4a", "#3b4a6a", "#22d3ee"];
+  const humanOpts = (e, k, team, extra) => { const G0 = HUMAN_GEAR[e], fem = (e + k) % 2 === 1;
+    return Object.assign({skin: G0.skin, cloth: G0.cloth, pants: G0.pants, armor: G0.armor, outfit: G0.outfit, skirt: G0.skirt, helm: G0.helm ? G0.helm[Math.min(k, 1)] : null, weapon: G0.w[Math.min(k, 1)],
+      shield: k === 0 ? G0.shield : null, cape: G0.cape && k === 0, pack: G0.pack, bayonet: G0.bayonet && k === 0, hair: G0.hair, hairStyle: fem ? (e % 3 === 0 ? "long" : "pony") : (G0.hairStyle || "short"), fem,
+      iris: IRIS[e], team, glow: G0.glow, vest: G0.vest, boots: G0.boots, gloves: G0.gloves, leather: G0.leather, cross: G0.cross}, extra || {}); };
   const MACH = ["#8a8378", "#b08d57", "#a9adb6", "#c9a14a", "#9a8c7a", "#6b7280", "#475569", "#e2e8f0", "#f1f5f9"];
   const MGLOW = ["#fdba74", "#fb923c", "#f59e0b", "#facc15", "#fde047", "#a3e635", "#38bdf8", "#22d3ee", "#a78bfa"];
   function spec(d, team){
     const e = Math.min(d.era, 8), k = d.k, f = d.fac || "h", v = d.visual;
     if(f === "h"){
       const G0 = HUMAN_GEAR[e];
-      if(e === 2 && k === 0 && !d.boss) return animeKnight({team});
-      const sol = (wp) => humanoid({skin: G0.skin, cloth: G0.cloth, pants: G0.pants, armor: G0.armor, helm: G0.helm, weapon: wp, shield: G0.shield && k === 0, cape: G0.cape, pack: G0.pack, bayonet: G0.bayonet && k === 0, hair: G0.hair, team, glow: G0.glow});
-      if(k < 2) return sol(G0.w[k]);
+      if(e === 2 && k === 0) return animeKnight({team});
+      if(k < 2) return humanoid(humanOpts(e, k, team));
       if(k === 2){
-        if(e === 0) return quad({headType: "raptor", color: "#5f7a3a", legs: 2, legLen: 0.42, bodyLen: 0.55, bodyH: 0.24, bodyW: 0.22, rider: {skin: G0.skin, cloth: G0.cloth, helm: "fur", weapon: "spear", team, hair: "#3b2416"}, riderScale: 0.62, spikes: "#3f5a2a"});
+        if(e === 0) return quad({headType: "raptor", color: "#5f7a3a", legs: 2, legLen: 0.42, bodyLen: 0.55, bodyH: 0.24, bodyW: 0.22, rider: humanOpts(0, 0, team, {weapon: "spear"}), riderScale: 0.62, spikes: "#3f5a2a"});
         if(e <= 4) return quad({headType: "horse", color: ["#5b3a1e", "#7a4a26", "#e5e5e5", "#3a2a1e", "#2a1d14"][e], legLen: 0.42, mane: "#1f1610", saddle: "#7f1d1d", armorCol: e === 2 ? "#a9adb6" : null,
-          rider: {skin: G0.skin, cloth: G0.cloth, armor: G0.armor, helm: G0.helm, weapon: e === 2 ? "lance" : e === 4 ? "saber" : "sword", team, cape: e === 2, hair: G0.hair}, riderScale: 0.62});
-        if(e === 5) return humanoid({skin: G0.skin, cloth: G0.cloth, pants: G0.pants, helm: "brodie", weapon: "flamer", pack: "#3f3f46", team});
+          rider: humanOpts(e, 0, team, {weapon: e === 2 ? "lance" : e === 4 ? "saber" : "sword", shield: null, cape: e === 2, helm: e === 2 ? "knight" : G0.helm ? G0.helm[0] : null}), riderScale: 0.62});
+        if(e === 5) return humanoid(humanOpts(5, 0, team, {weapon: "flamer", pack: null, tank: "#57534e", bayonet: false}));
         if(e === 6) return vehicle({type: "jeep", color: "#56663a", team});
         if(e === 7) return vehicle({type: "apc", color: "#7a7458", team});
         return vehicle({type: "hover", team});
@@ -476,16 +551,16 @@ const R3D = (() => {
       if(e === 2) return vehicle({type: "ram", team}); if(e === 3) return vehicle({type: "wagon", team}); if(e === 4) return vehicle({type: "cannon", team});
       if(e === 5) return vehicle({type: "tank1", color: "#7a7660", team}); if(e === 6) return vehicle({type: "tank", color: "#56663a", team});
       if(e === 7) return vehicle({type: "tankM", color: "#9a8e70", team});
-      return humanoid({armor: "#f1f5f9", cloth: "#cbd5e1", pants: "#64748b", head: "robot", eyes: "#22d3ee", weapon: "plasma", weapon2: "plasma", bulk: 1.5, team, glow: "#22d3ee"});
+      return humanoid({armor: "#f1f5f9", cloth: "#cbd5e1", pants: "#64748b", outfit: "suit", head: "robot", eyes: "#22d3ee", weapon: "plasma", weapon2: "plasma", bulk: 1.5, team, glow: "#22d3ee", gloves: "#334155"});
     }
     if(f === "m"){
-      const mc = MACH[e], gl = MGLOW[e], rb = (o) => humanoid(Object.assign({head: "robot", armor: mc, cloth: shade(mc, 0.8), pants: shade(mc, 0.65), skin: mc, eyes: gl, team, glow: gl}, o));
+      const mc = MACH[e], gl = MGLOW[e], rb = (o) => humanoid(Object.assign({head: "robot", outfit: "suit", armor: mc, cloth: shade(mc, 0.55), pants: shade(mc, 0.5), skin: mc, eyes: gl, team, glow: gl, gloves: shade(mc, 0.6), boots: shade(mc, 0.5)}, o));
       if(k === 0) return rb({weapon: ["club", "spear", "sword", "pike", "rifle", "rifle", "smg", "blade", "blade"][e], shield: e === 1 || e === 2, bulk: e === 0 ? 1.25 : 1});
       if(k === 1) return rb({weapon: ["sling", "bow", "xbow", "musket", "rifle", "mg", "plasma", "plasma", "plasma"][e], pack: e >= 4 && e <= 5 ? "#57534e" : null});
       if(k === 2){
         if(e === 0) return quad({headType: "bull", color: "#8a8378", legLen: 0.34, bodyH: 0.34, bodyW: 0.34, legR: 0.08, eyes: gl});
         if(e === 1) return quad({headType: "bull", color: "#b08d57", legLen: 0.4, eyes: gl});
-        if(e === 2 || e === 4) return quad({headType: "horse", color: mc, legLen: 0.42, armorCol: shade(mc, 0.8), rider: {head: "robot", armor: mc, cloth: shade(mc, 0.8), skin: mc, eyes: gl, weapon: e === 2 ? "lance" : "rifle", team}, riderScale: 0.62});
+        if(e === 2 || e === 4) return quad({headType: "horse", color: mc, legLen: 0.42, armorCol: shade(mc, 0.8), rider: {head: "robot", outfit: "suit", armor: mc, cloth: shade(mc, 0.55), pants: shade(mc, 0.5), skin: mc, eyes: gl, glow: gl, weapon: e === 2 ? "lance" : "rifle", team}, riderScale: 0.62});
         if(e === 3) return quad({headType: "spider", color: "#c9a14a", legs: 0, spiderLegs: true, legLen: 0.36, bodyLen: 0.5, bodyH: 0.24, round: true, eyes: gl, tail: false});
         if(e === 5) return rb({bulk: 1.6, weapon: "mg", digitigrade: true});
         if(e === 6) return vehicle({type: "tank", color: "#475569", team});
@@ -499,7 +574,7 @@ const R3D = (() => {
     }
     if(f === "c"){
       const sk = CRE.skin[e], gl = CRE.glow[e];
-      if(k === 0) return humanoid({head: "fish", skin: sk, cloth: shade(sk, 0.85), pants: shade(sk, 0.7), armor: e >= 2 ? shade(sk, 0.55) : null, claws: true, fin: lerpC(sk, "#2dd4bf", 0.5), eyes: gl, team, tail: sk, hunch: 0.15, weapon: e >= 4 ? "spear" : "none"});
+      if(k === 0) return humanoid({head: "fish", skin: sk, fur: sk, outfit: "fur", armor: e >= 2 ? shade(sk, 0.55) : null, claws: true, fin: lerpC(sk, "#2dd4bf", 0.5), eyes: gl, team, tail: sk, hunch: 0.15, weapon: e >= 4 ? "spear" : "none", glow: gl});
       if(k === 1) return flyer({type: "eye", color: shade(sk, 0.7), iris: gl, glow: gl, armor: e >= 5 ? "#3f3a52" : null});
       if(k === 2 && e < 6) return quad({headType: "hound", color: shade(sk, 0.75), legLen: 0.38, spikes: shade(sk, 0.45), eyes: gl, bodyLen: 0.65});
       if(k === 2) return blob({color: shade(sk, 0.6), glow: gl, eyes: 9});
@@ -507,17 +582,19 @@ const R3D = (() => {
     }
     if(f === "v"){
       const gl = FAC.v.glow[e];
-      if(k === 0) return humanoid({skin: "#9ca3af", cloth: "#3f3f46", pants: "#27272a", hunch: 0.35, claws: true, eyes: gl, team, armor: e >= 6 ? "#4b5563" : null, hair: "#e5e7eb"});
-      if(k === 1) return humanoid({skin: "#f1e6e6", cloth: ["#3b0a18", "#7f1d1d", "#1f1b24", "#4c0519", "#1e1b4b", "#27272a", "#111827", "#3b0a18", "#0f172a"][e], pants: "#18181b", cape: true, hair: e % 2 ? "#e5e7eb" : "#1f1f24", eyes: gl, weapon: "orb", glow: gl, team, helm: e === 7 ? "crown" : null});
+      if(k === 0) return humanoid({skin: "#a7a3b0", cloth: "#3f3a46", pants: "#27272a", outfit: "rags", hunch: 0.35, claws: true, iris: "#ef4444", team, armor: e >= 6 ? "#4b5563" : null, hair: "#e5e7eb", hairStyle: "wild", brow: "#555"});
+      if(k === 1) return humanoid({skin: "#f5ebeb", cloth: ["#3b0a18", "#7f1d1d", "#1f1b24", "#4c0519", "#1e1b4b", "#27272a", "#111827", "#3b0a18", "#0f172a"][e], pants: "#18181b", outfit: "coat", cross: false, cape: true, capeCol: "#1a1018", capeIn: "#9f1239",
+        hair: e % 2 ? "#e5e7eb" : "#1f1f24", hairStyle: e % 2 ? "long" : "pony", fem: e % 2 === 1, iris: "#ef233c", weapon: "orb", glow: gl, team, helm: e === 7 ? "crown" : null, ribbon: "#9f1239", gloves: "#111", trim: "#c9a14a"});
       if(k === 2) return flyer({color: "#2a2030", eyes: gl, armor: e >= 4 ? "#4b5563" : null, heads: e === 6 ? 2 : 1, wing: e === 8 ? "#94a3b8" : null});
-      return humanoid({head: "skull", skin: ["#8a847a", "#9ca3af", "#a8a29e", "#e7e5e4", "#27272a", "#52525b", "#7f1d1d", "#b45309", "#a21caf"][e], cloth: "#6b6560", pants: "#57534e", wings: "#57534e", horns: "#3f3f46", bulk: 1.3, hunch: 0.25, claws: true, eyes: gl, team});
+      { const stc = ["#8a847a", "#9ca3af", "#a8a29e", "#e7e5e4", "#3f3a46", "#6b7280", "#7f1d1d", "#b45309", "#a21caf"][e];
+        return humanoid({head: "skull", skin: stc, fur: stc, outfit: "stone", wings: shade(stc, 0.75), horns: "#2a2430", bulk: 1.3, hunch: 0.25, claws: true, eyes: gl, team, tail: shade(stc, 0.8)}); }
     }
     // loups-garous
     const gl = FAC.w.glow[e], fur = ["#6b7280", "#8a7a66", "#5b4636", "#4b5563", "#7f1d1d", "#57534e", "#64748b", "#cbd5e1", "#1e3a8a"][e];
     if(k === 0) return quad({headType: "wolf", color: fur, legLen: 0.36, bodyLen: 0.62, bodyH: 0.24, bodyW: 0.22, eyes: gl, armorCol: e >= 3 ? (e >= 6 ? "#9ca3af" : "#57534e") : null, tailCol: fur});
-    if(k === 1) return humanoid({head: "wolf", fur, cloth: "#3f2a1e", pants: "#2a1d14", weapon: e >= 5 ? "rifle" : "staff", glow: gl, eyes: gl, team, cape: true, tail: fur});
-    if(k === 2) return humanoid({head: "wolf", fur, skin: fur, cloth: fur, pants: shade(fur, 0.8), bulk: 1.35, hunch: 0.2, claws: true, eyes: gl, team, tail: fur, digitigrade: true, armor: e >= 6 ? "#9ca3af" : null});
-    return humanoid({head: "wolf", fur: e >= 4 ? "#e7e5e4" : fur, skin: e >= 4 ? "#d6d3d1" : fur, cloth: e >= 4 ? "#d6d3d1" : fur, pants: shade(fur, 0.75), bulk: 1.7, hunch: 0.28, claws: true, eyes: gl, team, tail: fur, helm: e >= 4 ? "antlers" : null, digitigrade: true});
+    if(k === 1) return humanoid({head: "wolf", fur, outfit: "robe", cloth: ["#4a3426", "#5a4632", "#2f3a4a", "#3a4a2a", "#4a1a1a", "#4a4a3a", "#3a4a5a", "#2a2a4a", "#1e2a4a"][e], mane: true, weapon: e >= 5 ? "rifle" : "staff", glow: gl, eyes: gl, team, cape: e >= 3, tail: fur, trim: "#c9a14a"});
+    if(k === 2) return humanoid({head: "wolf", fur, outfit: "fur", bulk: 1.35, hunch: 0.2, claws: true, eyes: gl, team, tail: fur, digitigrade: true, armor: e >= 6 ? "#9ca3af" : null, mane: true});
+    { const wf = e >= 4 ? "#e7e5e4" : fur; return humanoid({head: "wolf", fur: wf, outfit: "fur", bulk: 1.7, hunch: 0.28, claws: true, eyes: gl, team, tail: wf, helm: e >= 4 ? "antlers" : null, digitigrade: true, mane: true}); }
   }
 
   // modèle prêt à l'emploi : fusion, mise à l'échelle sur la taille du jeu, ombres
