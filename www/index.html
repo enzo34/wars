@@ -745,9 +745,9 @@ function devolveCheck(s){
 }
 // automatismes et IA : ne lancent l'attaque que si elle ne fait pas redescendre d'époque
 const safeSpecial = s => { const lo = s.era > 0 ? XP_REQ[s.era-1] : 0, hi = XP_REQ[Math.min(s.era, XP_REQ.length-1)];
-  return s.xp - specialXp(s) >= (s.era >= LAST_ERA ? lo : lo + 0.4*(hi - lo)); };   // garde au moins 40 % de la progression vers l'époque suivante
-// l'attaque spéciale consomme de l'XP : 15 % de l'XP demandée pour l'époque en cours
-const specialXp = s => Math.round(0.15*XP_REQ[Math.min(s.era, XP_REQ.length-1)]*(s.era >= XP_REQ.length ? 2 : 1));
+  return s.xp - specialXp(s) >= (s.era >= LAST_ERA ? lo : lo + 0.25*(hi - lo)); };   // garde au moins 25 % de la progression vers l'époque suivante
+// l'attaque spéciale consomme de l'XP : 6 % de l'XP demandée pour l'époque en cours
+const specialXp = s => Math.round(0.06*XP_REQ[Math.min(s.era, XP_REQ.length-1)]*(s.era >= XP_REQ.length ? 2 : 1));
 function useSpecial(s){
   if(s.specialCd>0) return false;
   const xc = specialXp(s); if(s.xp < xc){ if(s===G.p && !G.demo) flash(`Pas assez d'XP : il faut ${fmtN(xc)} ★`); return false; }
