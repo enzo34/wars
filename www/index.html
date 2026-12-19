@@ -39,6 +39,8 @@
   #special{width:46px;height:46px;border-radius:50%;padding:0;display:grid;place-items:center;position:relative;margin-top:14px;align-self:flex-start;background:conic-gradient(var(--hot) var(--p,100%),#ffffff1a 0);border:none}
   #special::before{content:"";position:absolute;inset:4px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#4b2a17,#1a1009)}
   #special span{position:relative;font-size:20px}
+  #special::after{content:attr(data-xp);position:absolute;left:50%;bottom:-13px;transform:translateX(-50%);font-size:9.5px;font-weight:800;color:#7dd3fc;white-space:nowrap;text-shadow:0 1px 2px #000}
+  #special.noxp::after{color:#f87171} #special.risk::after{color:#fb923c} #special.noxp span{filter:grayscale(1) brightness(.6)}
   #special.ready::before{background:radial-gradient(circle at 40% 35%,#f97316,#9a3412)}
   #special.ready{animation:pulse2 1s infinite}
   @keyframes pulse2{0%,100%{box-shadow:0 0 0 0 #f9731688}50%{box-shadow:0 0 0 9px #f9731600}}
@@ -732,8 +734,25 @@ function evolve(s){
   if(G.mode==="daily" || G.mode==="siege") later(1.5, ()=>spawnBoss(s));
   else if(!G.demo && s===G.e){ flash("⚠ L'ennemi passe à l'époque : "+ERAS[s.era].name); sfx("lose"); }
 }
+// sous le palier d'XP de son époque, un camp redescend d'époque (autant de fois que nécessaire)
+function devolveCheck(s){
+  let n = 0;
+  while(s.era > 0 && s.xp < XP_REQ[s.era-1]){ const r = s.hp/s.maxHp; s.era--; n++; s.maxHp = Math.round(baseMaxHp(s.era)*(s.hpMul||1)); s.hp = Math.max(1, Math.round(s.maxHp*r)); }
+  if(!n) return;
+  prebake(s);
+  if(s===G.p){ buildButtons(); flash("⚠ XP sous le palier : retour à l'époque "+ERAS[s.era].name); sfx("lose"); }
+  else if(!G.demo) flash("L'ennemi retombe à l'époque : "+ERAS[s.era].name);
+}
+// automatismes et IA : ne lancent l'attaque que si elle ne fait pas redescendre d'époque
+const safeSpecial = s => { const lo = s.era > 0 ? XP_REQ[s.era-1] : 0, hi = XP_REQ[Math.min(s.era, XP_REQ.length-1)];
+  return s.xp - specialXp(s) >= (s.era >= LAST_ERA ? lo : lo + 0.4*(hi - lo)); };   // garde au moins 40 % de la progression vers l'époque suivante
+// l'attaque spéciale consomme de l'XP : 15 % de l'XP demandée pour l'époque en cours
+const specialXp = s => Math.round(0.15*XP_REQ[Math.min(s.era, XP_REQ.length-1)]*(s.era >= XP_REQ.length ? 2 : 1));
 function useSpecial(s){
-  if(s.specialCd>0) return;
+  if(s.specialCd>0) return false;
+  const xc = specialXp(s); if(s.xp < xc){ if(s===G.p && !G.demo) flash(`Pas assez d'XP : il faut ${fmtN(xc)} ★`); return false; }
+  s.xp -= xc; if(s===G.p) addText(s.id===0 ? 110 : W-110, GY-230, "−"+fmtN(xc)+" ★", "#7dd3fc");
+  devolveCheck(s);
   s.specialCd = s.specialMax = SPECIAL_CD * G.specMul * (s.specMul||1) * futMul(s.era) / (1 + 0.08*resL(s,"myst"));
   const o = opp(s), e = s.era, rain = e===1 && s.fac==="h", n = rain ? 26 : 16, dmg = Math.round(70*statMul(e)*(rain?0.65:1));
   for(let i=0;i<n;i++){
@@ -1008,7 +1027,7 @@ function step(dt){
   if(G.mode==="siege" && !G.over && G.t >= G.siegeDur) endGame(true);
   if(G.mod==="blitz" && !G.over && G.t >= 480){ flash("⏱ Temps écoulé !"); endGame(false); }
   if(G.mode==="campaign" && !G.guardian && G.e.hp < G.e.maxHp*0.6){ G.guardian = true; spawnBoss(G.e); }
-  if(G.p.assist && G.p.assist.special && G.p.specialCd<=0 && !G.over) useSpecial(G.p);   // auto-attaque : lancée dès qu'elle est prête
+  if(G.p.assist && G.p.assist.special && G.p.specialCd<=0 && G.p.xp >= specialXp(G.p) && safeSpecial(G.p) && !G.over) useSpecial(G.p);   // auto-attaque : lancée dès qu'elle est prête
   for(const s of [G.p,G.e]) if(s.auto || s.assist){ s.think-=dt; if(s.think<=0){ s.think=0.8*(s===G.e?G.diff.think:1); ai(s); } }
 }
 const AUTO_ALL = {evolve:true, special:true, turrets:true, units:true};
@@ -1016,7 +1035,7 @@ function ai(s){
   const o = opp(s), A = s.auto ? AUTO_ALL : (s.assist || {});
   if(A.evolve && canEvolve(s)) evolve(s);
   const threat = o.units.filter(u => Math.abs(u.x - s.front) < 900).length;
-  if(A.special && s.specialCd<=0 && (threat>=5 || (threat>=2 && s.hp < s.maxHp*0.5))) useSpecial(s);
+  if(A.special && s.specialCd<=0 && safeSpecial(s) && (threat>=5 || (threat>=2 && s.hp < s.maxHp*0.5))) useSpecial(s);
 
   // ---- production adaptative : selon l'or, l'XP et l'armée qui arrive en face ----
   const val = u => u.def.cost * (u.hp/(u.maxHp||u.def.hp)) * (1 + (u.lvl||0)*0.3);
@@ -1068,7 +1087,7 @@ function ai(s){
     if(wi >= 0){ const t = s.turrets[wi], refund = Math.round(t.def.cost/2), k = bestTurret(s.gold + refund - (underAttack ? 0 : planCost*0.5));
       if(k >= 0 && (s.era*4 + k) > ws + 1 && freeSlot < 0){ sellTurret(s, wi); buyTurret(s, k); } }
   }
-  if(A.special && underAttack && s.specialCd<=0 && o.units.filter(u => Math.abs(u.x - s.front) < 700).length >= 2) useSpecial(s);
+  if(A.special && underAttack && s.specialCd<=0 && safeSpecial(s) && o.units.filter(u => Math.abs(u.x - s.front) < 700).length >= 2) useSpecial(s);
   if(A.units && !danger && s.units.length >= 2){ const r = RES[Math.floor(Math.random()*RES.length)]; if(resL(s,r.id) < RES_MAX && s.gold > resCost(s,r.id)*2.5) buyRes(s, r.id); }
   const reserveDef = defBusy;
   let guard = 0;
@@ -3589,7 +3608,7 @@ function refreshHud(){
   $("era").innerHTML = `<small>${p.era+1}/${N_ERAS}</small>${ERAS[p.era].name}`;
   { const D = dayInfo(), hh = Math.floor(D.m/60), mm = Math.floor(D.m%60); $("clock").textContent = (D.L>0.5 ? "☀ " : D.dusk>0.3 ? "🌅 " : "🌙 ") + String(hh).padStart(2,"0")+":"+String(mm).padStart(2,"0"); }
   $("evolve").classList.toggle("show", canEvolve(p));
-  const sp = $("special"); sp.style.setProperty("--p", (100 - p.specialCd/(p.specialMax||SPECIAL_CD)*100)+"%"); sp.classList.toggle("ready", p.specialCd<=0);
+  const sp = $("special"); sp.style.setProperty("--p", (100 - p.specialCd/(p.specialMax||SPECIAL_CD)*100)+"%"); const xc = specialXp(p), okXp = p.xp >= xc; sp.classList.toggle("ready", p.specialCd<=0 && okXp); sp.classList.toggle("noxp", !okXp); const risk = okXp && p.era > 0 && p.xp - xc < XP_REQ[p.era-1]; sp.classList.toggle("risk", risk); sp.dataset.xp = (risk ? "⚠ " : "")+fmtN(xc)+"★";
   for(let k=0;k<4;k++){
     const ub=$("u"+k), tb=$("t"+k); if(!ub) continue;
     ub.disabled = !canQueue(p,k);
@@ -3656,7 +3675,8 @@ cv.addEventListener("pointerup", e=>{
 cv.addEventListener("wheel", e=>{ G.cam += (e.deltaX||e.deltaY)*0.8; G.camTarget=null; e.preventDefault(); }, {passive:false});
 mini.addEventListener("pointerdown", e=>{ const r=mini.getBoundingClientRect(); G.camTarget = (e.clientX-r.left)/r.width*W - viewW/2; });
 $("evolve").onclick = ()=>evolve(G.p);
-$("special").onclick = ()=>{ if(G.p.specialCd>0) flash(`Recharge : ${Math.ceil(G.p.specialCd)} s`); useSpecial(G.p); };
+$("special").onclick = ()=>{ if(G.p.specialCd>0) return flash(`Recharge : ${Math.ceil(G.p.specialCd)} s`); useSpecial(G.p); };
+longPress($("special"), ()=>`<b>${specialName(G.p)}</b><div>Coûte ${fmtN(specialXp(G.p))} ★ d'XP. Si ton XP passe sous le palier de ton époque, tu redescends d'époque.</div>`);
 $("speed").onclick = ()=>{ G.speed = G.speed===1?2:G.speed===2?3:1; $("speed").textContent="x"+G.speed; };
 $("pause").onclick = ()=>togglePause();
 $("sound").onclick = ()=>{ SFX.on=!SFX.on; $("sound").textContent = SFX.on?"🔊":"🔇"; try{ localStorage.setItem("fdt_mute", SFX.on?"0":"1"); }catch(e){} if(SFX.on) audio(); };
