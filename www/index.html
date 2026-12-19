@@ -723,21 +723,21 @@ function queueUnit(s,k){
 function canEvolve(s){ return !G.noEvolve && s.era<LAST_ERA && s.xp>=XP_REQ[s.era]; }
 function evolve(s){
   if(!canEvolve(s)) return;
-  const r = s.hp/s.maxHp; s.era++; s.maxHp = Math.round(baseMaxHp(s.era)*(s.hpMul||1));
+  const extra = Math.max(0, s.hp - s.maxHp), r = Math.min(1, s.hp/s.maxHp); s.era++; s.maxHp = Math.round(baseMaxHp(s.era)*(s.hpMul||1));
   const before = Math.round(s.maxHp*r), gain = Math.round(s.maxHp*0.3);
-  s.hp = Math.min(s.maxHp, before + gain);
+  s.hp = Math.min(s.maxHp, before + gain) + extra;
   const bxp = s.id===0 ? 110 : W-110;
-  addText(bxp, GY-200, "+"+fmtN(s.hp-before)+" PV", "#4ade80");
+  addText(bxp, GY-200, "+"+fmtN(s.hp-before-extra)+" PV", "#4ade80");
   for(let i=0;i<14;i++) addPart({type:"spark", x:bxp+(Math.random()-0.5)*120, y:GY-Math.random()*160, vx:0, vy:-30-Math.random()*40, life:1, max:1, r:2.5, c:"#86efac", g:-20});
   prebake(s);
-  if(s===G.p){ flash("✦ Nouvelle époque : "+ERAS[s.era].name+" · base +"+fmtN(s.hp-before)+" PV"); buildButtons(); sfx("evolve"); G.evolveFx = 1.2; }
+  if(s===G.p){ flash("✦ Nouvelle époque : "+ERAS[s.era].name+" · base +"+fmtN(s.hp-before-extra)+" PV"); buildButtons(); sfx("evolve"); G.evolveFx = 1.2; }
   if(G.mode==="daily" || G.mode==="siege") later(1.5, ()=>spawnBoss(s));
   else if(!G.demo && s===G.e){ flash("⚠ L'ennemi passe à l'époque : "+ERAS[s.era].name); sfx("lose"); }
 }
 // sous le palier d'XP de son époque, un camp redescend d'époque (autant de fois que nécessaire)
 function devolveCheck(s){
   let n = 0;
-  while(s.era > 0 && s.xp < XP_REQ[s.era-1]){ const r = s.hp/s.maxHp; s.era--; n++; s.maxHp = Math.round(baseMaxHp(s.era)*(s.hpMul||1)); s.hp = Math.max(1, Math.round(s.maxHp*r)); }
+  while(s.era > 0 && s.xp < XP_REQ[s.era-1]){ const extra = Math.max(0, s.hp - s.maxHp), r = Math.min(1, s.hp/s.maxHp); s.era--; n++; s.maxHp = Math.round(baseMaxHp(s.era)*(s.hpMul||1)); s.hp = Math.max(1, Math.round(s.maxHp*r)) + extra; }
   if(!n) return;
   prebake(s);
   if(s===G.p){ buildButtons(); flash("⚠ XP sous le palier : retour à l'époque "+ERAS[s.era].name); sfx("lose"); }
@@ -855,7 +855,9 @@ function damageUnit(u, dmg, by, src){
 }
 function damageBase(s, dmg){
   if(G.over) return;
-  if(s===G.e && (G.mode==="survival" || G.mode==="siege")) return;      // faille / forteresse ennemie invulnérable
+  // Survie : frapper la faille (invulnérable) soigne ta base d'autant, même au-delà du maximum (PV en réserve)
+  if(s===G.e && G.mode==="survival"){ const h = dmg*G.dmgMul; G.p.hp += h; G.healAcc = (G.healAcc||0) + h; return; }
+  if(s===G.e && G.mode==="siege") return;      // forteresse ennemie invulnérable
   dmg *= G.dmgMul;
   s.hp -= dmg;
   if(s.hp<=0){ s.hp=0; endGame(s!==G.p); }
@@ -905,7 +907,7 @@ function step(dt){
       }
     }
     // fumée sur base endommagée
-    const r = s.hp/s.maxHp;
+    const r = Math.min(1, s.hp/s.maxHp);
     if(r<0.6 && Math.random() < (0.6-r)*0.4) puff((s.id===0?60:W-60)+(Math.random()-0.5)*90, GY-120-Math.random()*40, 1, r<0.3?"#292524":"#78716c", 12);
     if(r<0.3 && Math.random()<0.25) addPart({type:"spark", x:(s.id===0?80:W-80)+(Math.random()-0.5)*80, y:GY-110, vx:(Math.random()-0.5)*20, vy:-60, life:0.5, max:0.5, r:3, c:Math.random()<0.5?"#f97316":"#fde047", g:-40});
   }
@@ -1012,6 +1014,7 @@ function step(dt){
   if(G.evOn && !G.demo && !G.over) stepEvents(dt);
   if(G.events && G.events.length){ const due = G.events.filter(ev=>ev.t<=G.t); G.events = G.events.filter(ev=>ev.t>G.t); for(const ev of due) if(!G.over) ev.fn(); }
   if(G.mode==="survival" && !G.demo){
+    if(G.healAcc > 0 && (G.t - (G.healT||0) > 0.6)){ G.healT = G.t; addText(110, GY-210, "+"+fmtN(G.healAcc)+" PV", G.p.hp > G.p.maxHp ? "#fcd34d" : "#4ade80"); G.healAcc = 0; }
     if(G.wave > (G.wRec||0)){ G.wRec = G.wave; if(G.wave > loadJSON("fdt_surv",0)){ saveJSON("fdt_surv", G.wave); achCheck(); } }
     G.waveT -= dt;
     if(canEvolve(G.e)) evolve(G.e);           // l'ennemi change d'époque uniquement quand il a l'XP nécessaire
@@ -3510,9 +3513,11 @@ function drawMini(){
   // barres de vie des bases
   const bw = mw*0.46, bh = mh*0.24, by = mh*0.08;
   for(const s of [G.p,G.e]){
-    const x = s.id===0 ? mw*0.02 : mw*0.52, r = s.hp/s.maxHp;
+    const x = s.id===0 ? mw*0.02 : mw*0.52, r = Math.min(1, s.hp/s.maxHp), over = Math.max(0, Math.min(1, s.hp/s.maxHp - 1));
     mctx.fillStyle="rgba(0,0,0,.55)"; mctx.fillRect(x,by,bw,bh);
     mctx.fillStyle = s.team; const w = bw*r; mctx.fillRect(s.id===0?x:x+bw-w, by, w, bh);
+    if(over > 0){ mctx.fillStyle = "#fcd34d"; const w2 = bw*over; mctx.fillRect(s.id===0?x:x+bw-w2, by + bh*0.55, w2, bh*0.45); }
+    if(s===G.p && G.mode==="survival"){ mctx.fillStyle = over>0 ? "#fde68a" : "#fff"; mctx.font = `bold ${Math.round(bh*0.8)}px sans-serif`; mctx.textBaseline="middle"; mctx.fillText(fmtN(s.hp)+(over>0?" ✚":""), x+4*DPR, by+bh/2); }
   }
   mctx.fillStyle="rgba(255,255,255,.06)"; mctx.fillRect(0,top,mw,mh-top);
   mctx.fillStyle=G.p.team; mctx.fillRect(0,top,PB*k,mh-top);
